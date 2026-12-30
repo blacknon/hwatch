@@ -75,7 +75,7 @@ jobs:
             dpkg-dev \
             gcc \
             libstd-rust-dev \
-            librust-ansi-term-dev \
+            librust-nu-ansi-term-dev \
             librust-assert-cmd-dev \
             librust-chardetng-dev \
             librust-chrono-dev \
@@ -159,7 +159,7 @@ jobs:
             dpkg-dev \
             gcc \
             python3 \
-            librust-ansi-term-dev \
+            librust-nu-ansi-term-dev \
             librust-assert-cmd-dev \
             librust-chardetng-dev \
             librust-chrono-dev \

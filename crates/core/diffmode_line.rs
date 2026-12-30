@@ -224,13 +224,13 @@ fn gen_simple_line_diff_row<'a>(
             "-  ",
             DifferenceType::Rem,
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
         ),
         ChangeTag::Insert => (
             "+  ",
             DifferenceType::Add,
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
         ),
         ChangeTag::Equal => return gen_equal_row_from_line(line, line_index, options),
     };
@@ -302,8 +302,8 @@ fn build_word_highlight_row<'a>(
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_REM)
                 .reversed()
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
-            ansi_term::Style::new()
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
+            nu_ansi_term::Style::new()
                 .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
                 .on(hwatch_diffmode::COLOR_BATCH_LINE_REM),
         ),
@@ -315,8 +315,8 @@ fn build_word_highlight_row<'a>(
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD)
                 .reversed()
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
-            ansi_term::Style::new()
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
+            nu_ansi_term::Style::new()
                 .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
                 .on(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
         ),
@@ -466,8 +466,8 @@ fn gen_line_diff_row<'a>(
     let tui_line_style: Style;
     let tui_line_highlight_style: Style;
     let tui_line_header_style: Style;
-    let str_line_style: ansi_term::Style;
-    let str_line_highlight_style: ansi_term::Style;
+    let str_line_style: nu_ansi_term::Style;
+    let str_line_highlight_style: nu_ansi_term::Style;
     let strip_ansi: bool;
     match change.tag() {
         ChangeTag::Equal => {
@@ -483,8 +483,8 @@ fn gen_line_diff_row<'a>(
             tui_line_highlight_style = Style::default();
             tui_line_header_style =
                 Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_DEFAULT);
-            str_line_style = ansi_term::Style::new();
-            str_line_highlight_style = ansi_term::Style::new();
+            str_line_style = nu_ansi_term::Style::new();
+            str_line_highlight_style = nu_ansi_term::Style::new();
             strip_ansi = false;
         }
         ChangeTag::Delete => {
@@ -498,8 +498,8 @@ fn gen_line_diff_row<'a>(
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG);
             tui_line_header_style =
                 Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_REM);
-            str_line_style = ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM);
-            str_line_highlight_style = ansi_term::Style::new()
+            str_line_style = nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM);
+            str_line_highlight_style = nu_ansi_term::Style::new()
                 .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
                 .on(hwatch_diffmode::COLOR_BATCH_LINE_REM);
             strip_ansi = true;
@@ -515,8 +515,8 @@ fn gen_line_diff_row<'a>(
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG);
             tui_line_header_style =
                 Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_ADD);
-            str_line_style = ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD);
-            str_line_highlight_style = ansi_term::Style::new()
+            str_line_style = nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD);
+            str_line_highlight_style = nu_ansi_term::Style::new()
                 .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
                 .on(hwatch_diffmode::COLOR_BATCH_LINE_ADD);
             strip_ansi = true;

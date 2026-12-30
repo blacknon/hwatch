@@ -12,7 +12,7 @@ version = "0.4.3"
 members = ["crates/ansi", "crates/diffmode"]
 
 [workspace.dependencies]
-ansi_term = "0.12.1"
+nu-ansi-term = "0.50.1"
 ratatui = { version = ">=0.29, <0.31", default-features = false, features = [
     "crossterm",
     "unstable-rendered-line-info",
@@ -54,7 +54,7 @@ shell-words = ">=1.1.0, <2"
 similar.workspace = true
 unicode-segmentation = "1.12.0"
 unicode-width = "0.2.0"
-ansi_term.workspace = true
+nu-ansi-term.workspace = true
 libloading = ">=0.8.5, <0.9"
 hwatch-diffmode = { path = "crates/diffmode", version = "0.4.3" }
 hwatch-ansi = { path = "crates/ansi", version = "0.4.3" }

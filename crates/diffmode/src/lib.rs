@@ -2,7 +2,7 @@
 // Use of this source code is governed by an MIT license
 // that can be found in the LICENSE file.
 
-use ansi_term::Colour;
+use nu_ansi_term::Color as Colour;
 use std::ffi::c_char;
 use std::fmt::Write;
 use std::slice;
@@ -16,8 +16,8 @@ use ratatui as tui;
 
 // const
 pub const COLOR_BATCH_LINE_NUMBER_DEFAULT: Colour = Colour::Fixed(240);
-pub const COLOR_BATCH_LINE_NUMBER_ADD: Colour = Colour::RGB(56, 119, 120);
-pub const COLOR_BATCH_LINE_NUMBER_REM: Colour = Colour::RGB(118, 0, 0);
+pub const COLOR_BATCH_LINE_NUMBER_ADD: Colour = Colour::Rgb(56, 119, 120);
+pub const COLOR_BATCH_LINE_NUMBER_REM: Colour = Colour::Rgb(118, 0, 0);
 pub const COLOR_BATCH_LINE_ADD: Colour = Colour::Green;
 pub const COLOR_BATCH_LINE_REM: Colour = Colour::Red;
 pub const COLOR_BATCH_LINE_REVERSE_FG: Colour = Colour::White;
@@ -344,10 +344,10 @@ pub fn gen_counter_str(
     let mut suffix_width = 0;
 
     if is_color {
-        let style: ansi_term::Style = match diff_type {
-            DifferenceType::Same => ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_DEFAULT),
-            DifferenceType::Add => ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_ADD),
-            DifferenceType::Rem => ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_REM),
+        let style: nu_ansi_term::Style = match diff_type {
+            DifferenceType::Same => nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_DEFAULT),
+            DifferenceType::Add => nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_ADD),
+            DifferenceType::Rem => nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_REM),
         };
         counter_str = style.paint(counter_str).to_string();
         seprator = style.paint(seprator).to_string();

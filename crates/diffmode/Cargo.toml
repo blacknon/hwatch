@@ -11,4 +11,4 @@ keywords = ["diff", "terminal", "tui", "hwatch"]
 
 [dependencies]
 ratatui.workspace = true
-ansi_term.workspace = true
+nu-ansi-term.workspace = true

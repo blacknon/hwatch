@@ -236,7 +236,7 @@ fn create_watch_diff_output_line<'a>(
                     result_chars.push(c);
                 }
             } else {
-                // let ansi_revese_style = ansi_term::Style::new().reverse();
+                // let ansi_reverse_style = nu_ansi_term::Style::new().reverse();
                 let ansi_reverse = format!("\x1b[7m{char_data}\x1b[7m");
                 for c in ansi_reverse.chars() {
                     result_chars.push(c);
@@ -442,8 +442,8 @@ fn create_watch_diff_output_line_with_ansi_for_batch(
     rendered
 }
 
-fn ansi_span_to_style(style: &Style) -> ansi_term::Style {
-    let mut ansi_style = ansi_term::Style::new();
+fn ansi_span_to_style(style: &Style) -> nu_ansi_term::Style {
+    let mut ansi_style = nu_ansi_term::Style::new();
 
     if let Some(fg) = style.fg.and_then(tui_color_to_ansi) {
         ansi_style = ansi_style.fg(fg);
@@ -470,26 +470,26 @@ fn ansi_span_to_style(style: &Style) -> ansi_term::Style {
     ansi_style
 }
 
-fn tui_color_to_ansi(color: Color) -> Option<ansi_term::Colour> {
+fn tui_color_to_ansi(color: Color) -> Option<nu_ansi_term::Color> {
     match color {
-        Color::Black => Some(ansi_term::Colour::Black),
-        Color::Red => Some(ansi_term::Colour::Red),
-        Color::Green => Some(ansi_term::Colour::Green),
-        Color::Yellow => Some(ansi_term::Colour::Yellow),
-        Color::Blue => Some(ansi_term::Colour::Blue),
-        Color::Magenta => Some(ansi_term::Colour::Purple),
-        Color::Cyan => Some(ansi_term::Colour::Cyan),
-        Color::Gray => Some(ansi_term::Colour::White),
-        Color::DarkGray => Some(ansi_term::Colour::Fixed(8)),
-        Color::LightRed => Some(ansi_term::Colour::Fixed(9)),
-        Color::LightGreen => Some(ansi_term::Colour::Fixed(10)),
-        Color::LightYellow => Some(ansi_term::Colour::Fixed(11)),
-        Color::LightBlue => Some(ansi_term::Colour::Fixed(12)),
-        Color::LightMagenta => Some(ansi_term::Colour::Fixed(13)),
-        Color::LightCyan => Some(ansi_term::Colour::Fixed(14)),
-        Color::White => Some(ansi_term::Colour::White),
-        Color::Rgb(r, g, b) => Some(ansi_term::Colour::RGB(r, g, b)),
-        Color::Indexed(index) => Some(ansi_term::Colour::Fixed(index)),
+        Color::Black => Some(nu_ansi_term::Color::Black),
+        Color::Red => Some(nu_ansi_term::Color::Red),
+        Color::Green => Some(nu_ansi_term::Color::Green),
+        Color::Yellow => Some(nu_ansi_term::Color::Yellow),
+        Color::Blue => Some(nu_ansi_term::Color::Blue),
+        Color::Magenta => Some(nu_ansi_term::Color::Purple),
+        Color::Cyan => Some(nu_ansi_term::Color::Cyan),
+        Color::Gray => Some(nu_ansi_term::Color::White),
+        Color::DarkGray => Some(nu_ansi_term::Color::Fixed(8)),
+        Color::LightRed => Some(nu_ansi_term::Color::Fixed(9)),
+        Color::LightGreen => Some(nu_ansi_term::Color::Fixed(10)),
+        Color::LightYellow => Some(nu_ansi_term::Color::Fixed(11)),
+        Color::LightBlue => Some(nu_ansi_term::Color::Fixed(12)),
+        Color::LightMagenta => Some(nu_ansi_term::Color::Fixed(13)),
+        Color::LightCyan => Some(nu_ansi_term::Color::Fixed(14)),
+        Color::White => Some(nu_ansi_term::Color::White),
+        Color::Rgb(r, g, b) => Some(nu_ansi_term::Color::Rgb(r, g, b)),
+        Color::Indexed(index) => Some(nu_ansi_term::Color::Fixed(index)),
         Color::Reset => None,
     }
 }
