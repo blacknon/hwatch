@@ -24,6 +24,9 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      - name: Build without dev-dependencies
+        run: cargo build --workspace --bins
+
       - name: Build
         run: cargo build --workspace --all-targets
 
@@ -52,6 +55,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Test
+        env:
+          # Direct crossterm output to the test writer even on headless Windows runners.
+          TERM: xterm-256color
         run: cargo test --workspace --all-targets
 
   packaging-debian:
@@ -75,34 +81,26 @@ jobs:
             dpkg-dev \
             gcc \
             libstd-rust-dev \
-            librust-ansi-term-dev \
+            librust-nu-ansi-term-dev \
             librust-assert-cmd-dev \
             librust-chardetng-dev \
-            librust-chrono-dev \
+            librust-chrono+clock-dev \
             librust-clap+cargo-dev \
-            librust-clap+derive-dev \
-            librust-config+ini-dev \
-            librust-crossbeam-channel-dev \
             librust-crossterm-dev \
             librust-ctrlc+termination-dev \
             librust-encoding-rs-dev \
             librust-flate2-dev \
             librust-libloading-dev \
             librust-nix+fs-dev \
-            librust-nix+process-dev \
-            librust-nix+signal-dev \
             librust-nix+term-dev \
             librust-ratatui+crossterm-dev \
-            librust-rayon-dev \
             librust-regex-dev \
             librust-predicates-dev \
-            librust-proptest-dev \
+            librust-proptest+std-dev \
             librust-serde+derive-dev \
             librust-serde-json-dev \
             librust-shell-words-dev \
-            librust-similar+bytes-dev \
             librust-similar+inline-dev \
-            librust-similar+serde-dev \
             librust-similar+text-dev \
             librust-similar+unicode-dev \
             librust-tempfile-dev \
@@ -112,8 +110,6 @@ jobs:
             rustc
 
       - name: Debian package build
-        env:
-          DEB_BUILD_OPTIONS: nocheck
         run: |
           rm -rf debian
           cp -a package/debian debian
@@ -135,6 +131,15 @@ jobs:
           FEDORA_PACKAGING_RELEASE: rawhide
           FEDORA_MOCK_CHROOT: fedora-rawhide-x86_64
         run: mise run fedora_mock_test
+
+      - name: Show mock build errors
+        if: failure()
+        run: |
+          for log in out/fedora/mock-fedora-rawhide-x86_64/{root,build}.log; do
+            if [ -f "$log" ]; then
+              tail -n 150 "$log"
+            fi
+          done
 
   packaging-debian-strict:
     name: Packaging Check (Debian, Strict)
@@ -159,33 +164,26 @@ jobs:
             dpkg-dev \
             gcc \
             python3 \
-            librust-ansi-term-dev \
+            librust-nu-ansi-term-dev \
             librust-assert-cmd-dev \
             librust-chardetng-dev \
-            librust-chrono-dev \
+            librust-chrono+clock-dev \
             librust-clap+cargo-dev \
-            librust-clap+derive-dev \
-            librust-config+ini-dev \
-            librust-crossbeam-channel-dev \
             librust-crossterm-dev \
             librust-ctrlc+termination-dev \
             librust-encoding-rs-dev \
             librust-flate2-dev \
             librust-libloading-dev \
             librust-nix+fs-dev \
-            librust-nix+process-dev \
-            librust-nix+signal-dev \
             librust-nix+term-dev \
             librust-ratatui+crossterm-dev \
-            librust-rayon-dev \
             librust-regex-dev \
             librust-predicates-dev \
+            librust-proptest+std-dev \
             librust-serde+derive-dev \
             librust-serde-json-dev \
             librust-shell-words-dev \
-            librust-similar+bytes-dev \
             librust-similar+inline-dev \
-            librust-similar+serde-dev \
             librust-similar+text-dev \
             librust-similar+unicode-dev \
             librust-tempfile-dev \
@@ -194,8 +192,6 @@ jobs:
             rustc
 
       - name: Debian package build (strict)
-        env:
-          DEB_BUILD_OPTIONS: nocheck
         run: |
           rm -rf debian
           cp -a package/debian debian
@@ -244,7 +240,8 @@ jobs:
             || true
 
           buildreq="$(find "$PWD/rpmbuild/SRPMS" -name '*.buildreqs.nosrc.rpm' -print -quit)"
-          dnf install -y "$buildreq"
+          # compact_str includes its packaged README.md at compile time.
+          dnf --setopt=tsflags= install -y "$buildreq"
 
           rpmbuild -bb "$PWD/rpmbuild/SPECS/hwatch.spec" \
             --define "_topdir $PWD/rpmbuild" \

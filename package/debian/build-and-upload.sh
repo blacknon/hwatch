@@ -13,6 +13,10 @@ if [[ ! -f "$REPO_DIR/package/debian/changelog" ]]; then
   exit 1
 fi
 
+DEBIAN_VERSION="$(dpkg-parsechangelog -l"$REPO_DIR/package/debian/changelog" -SVersion)"
+VERSION="${DEBIAN_VERSION%-*}"
+CHANGES_FILE="hwatch_${DEBIAN_VERSION#*:}_source.changes"
+
 install_build_deps() {
   local builddeps_dir
 
@@ -31,99 +35,91 @@ install_build_deps() {
   rm -rf "$builddeps_dir"
 }
 
-latest_changes_file() {
-  find "$OUTPUT_DIR" -maxdepth 1 -type f -name 'hwatch_*.changes' | sort | tail -n1
-}
-
 download_and_verify_upstream_tarball() {
-  local version="$1"
-  local workdir="$2"
-  local tarball_name="hwatch-${version}.tar.gz"
-  local tarball_url="https://github.com/blacknon/hwatch/releases/download/${version}/${tarball_name}"
-  local sig_url="${tarball_url}.asc"
-  local downloaded_tar="$workdir/${tarball_name}"
-  local downloaded_sig="${downloaded_tar}.asc"
-  local orig_tar="$workdir/hwatch_${version}.orig.tar.gz"
-  local orig_sig="${orig_tar}.asc"
-  local keyring="$workdir/upstream-signing-key.gpg"
-  local extracted_root
+  local orig_tar="$1"
+  local tarball_url="https://github.com/blacknon/hwatch/releases/download/${VERSION}/hwatch-${VERSION}.tar.gz"
+  local keyring="$WORKDIR/upstream-signing-key.gpg"
+  local suffix
 
-  curl -fsSL -o "$downloaded_tar" "$tarball_url"
-  curl -fsSL -o "$downloaded_sig" "$sig_url"
+  for suffix in "" ".asc"; do
+    if ! curl -fsSL -o "${orig_tar}${suffix}" "${tarball_url}${suffix}"; then
+      echo "Failed to download ${tarball_url}${suffix}" >&2
+      echo "To test local sources before publication, run mise run debian_test." >&2
+      return 1
+    fi
+  done
 
   gpg --batch --no-default-keyring --keyring "$keyring" \
     --import "$REPO_DIR/package/debian/upstream/signing-key.asc"
-  gpgv --keyring "$keyring" "$downloaded_sig" "$downloaded_tar"
-
-  cp "$downloaded_tar" "$orig_tar"
-  cp "$downloaded_sig" "$orig_sig"
-
-  extracted_root="$(tar -tzf "$downloaded_tar" | head -n1 | cut -d/ -f1)"
-  tar -xzf "$downloaded_tar" -C "$workdir"
-
-  if [[ -z "$extracted_root" || ! -d "$workdir/$extracted_root" ]]; then
-    echo "failed to determine extracted upstream tarball root for: $downloaded_tar" >&2
-    exit 1
-  fi
-
-  printf '%s\n' "$workdir/$extracted_root"
+  gpgv --keyring "$keyring" "${orig_tar}.asc" "$orig_tar"
 }
 
 build_source_package() {
-  install_build_deps
+  if [[ "$ACTION" == "test" ]]; then
+    TMP_DIR=/tmp
+  fi
 
-  VERSION="$(dpkg-parsechangelog -l"$REPO_DIR/package/debian/changelog" -SVersion | sed 's/-[^-]*$//')"
   mkdir -p "$TMP_DIR"
   WORKDIR="$(mktemp -d "$TMP_DIR/debian-build.XXXXXX")"
-  SRCDIR=""
+  local orig_tar="$WORKDIR/hwatch_${VERSION}.orig.tar.gz"
+  local srcdir="$WORKDIR/hwatch-${VERSION}"
 
   cleanup() {
     rm -rf "$WORKDIR"
   }
   trap cleanup EXIT
 
-  mkdir -p "$OUTPUT_DIR"
-  SRCDIR="$(download_and_verify_upstream_tarball "$VERSION" "$WORKDIR")"
-  cp -a "$REPO_DIR/package/debian" "$SRCDIR/debian"
+  if [[ "$ACTION" == "test" ]]; then
+    echo "Testing local HEAD with the current package/debian files. Release signatures are checked by mise run debian_source."
+    git -C "$REPO_DIR" -c safe.directory="$REPO_DIR" archive \
+      --format=tar.gz --prefix="hwatch-${VERSION}/" -o "$orig_tar" HEAD
+  else
+    download_and_verify_upstream_tarball "$orig_tar"
+  fi
+
+  mkdir "$srcdir"
+  tar -xzf "$orig_tar" --strip-components=1 -C "$srcdir"
+  cp -a "$REPO_DIR/package/debian" "$srcdir/debian"
+  install_build_deps
 
   (
-    cd "$SRCDIR"
+    cd "$srcdir"
     dpkg-buildpackage -S -sa -us -uc
   )
 
+  if [[ "$ACTION" == "test" ]]; then
+    run_lintian "$WORKDIR"
+    return
+  fi
+
+  mkdir -p "$OUTPUT_DIR"
   cp -a "$WORKDIR"/hwatch_* "$OUTPUT_DIR"/
 
   if [[ "$SIGN_SOURCE_PACKAGE" == "1" ]]; then
-    debsign "$(latest_changes_file)"
+    debsign "$OUTPUT_DIR/$CHANGES_FILE"
   fi
 
   if [[ -n "$DPUT_TARGET" ]]; then
-    dput "$DPUT_TARGET" "$(latest_changes_file)"
+    dput "$DPUT_TARGET" "$OUTPUT_DIR/$CHANGES_FILE"
   fi
 
   echo "Debian source package files are available in: $OUTPUT_DIR"
 }
 
 run_lintian() {
-  changes_file="$(latest_changes_file)"
-  if [[ -z "$changes_file" ]]; then
-    echo "no hwatch_*.changes file found in: $OUTPUT_DIR" >&2
-    exit 1
-  fi
-
-  lintian -EvIL +pedantic "$changes_file"
+  lintian -EvIL +pedantic "$1/$CHANGES_FILE"
 }
 
 case "$ACTION" in
-  build-source)
+  build-source|test)
     build_source_package
     ;;
   lintian)
-    run_lintian
+    run_lintian "$OUTPUT_DIR"
     ;;
   *)
     echo "unknown action: $ACTION" >&2
-    echo "usage: hwatch-debian-build [repo-dir] [build-source|lintian]" >&2
+    echo "usage: hwatch-debian-build [repo-dir] [build-source|lintian|test]" >&2
     exit 1
     ;;
 esac

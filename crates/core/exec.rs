@@ -7,7 +7,7 @@
 // TODO(blacknon): HWATCH_DATAのサイズが大きくなりすぎる場合、環境変数に出力できなくなるのでファイルへの出力をするオプションを追加する
 
 // module
-use crossbeam_channel::Sender;
+use std::sync::mpsc::Sender;
 
 // local module
 use crate::common;

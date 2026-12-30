@@ -17,8 +17,14 @@ export CARGO_REGISTRY = $(CURDIR)/debian/cargo_registry
 execute_after_dh_auto_clean:
 	rm -rf debian/cargo_home debian/cargo_registry
 
+execute_after_dh_install:
+	install -Dm644 completion/bash/hwatch-completion.bash \
+		debian/hwatch/usr/share/bash-completion/completions/hwatch
+
 override_dh_auto_build:
 	dh_auto_build -- --release --all-features
 
 override_dh_auto_test:
-	@echo "Skipping dh_auto_test during the ratatui 0.30 transition."
+	dh_auto_test -- test --release --all-features -- \
+		--skip test_exec_command_with_force_color_stdout_is_tty \
+		--skip test_exec_command_with_force_color_stdin_is_tty

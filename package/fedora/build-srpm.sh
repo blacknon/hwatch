@@ -52,7 +52,7 @@ if [[ "$MODE" == "rpm-test" ]]; then
     exit 1
   fi
 
-  dnf install -y "$BUILDREQ_RPM"
+  dnf --setopt=tsflags= install -y "$BUILDREQ_RPM"
 
   rpmbuild -bb "$SPECDIR/$(basename "$SPEC_FILE")" --define "_topdir $TOPDIR" --define "_target_cpu $TARGET_CPU"
 

@@ -108,7 +108,7 @@ jobs:
             || true
 
           buildreq="$(find "$TOPDIR/SRPMS" -name '*.buildreqs.nosrc.rpm' -print -quit)"
-          dnf install -y "$buildreq"
+          dnf --setopt=tsflags= install -y "$buildreq"
 
           rpmbuild -bb "$SPECDIR/hwatch.spec" \
             --define "_topdir $TOPDIR" \
@@ -221,7 +221,7 @@ jobs:
           fi
 
       - name: Create package file
-        if: ${{ (matrix.ext == 'tar.gz') || (matrix.ext == 'deb') }}
+        if: matrix.ext == 'tar.gz'
         run: |
           _TAR=hwatch-${{ steps.package_version.outputs.version }}.${{ matrix.target }}.tar.gz
           mkdir -p package/bin
@@ -240,16 +240,14 @@ jobs:
           _ZIP=hwatch-${{ steps.package_version.outputs.version }}.${{ matrix.target }}.zip
           7z a "$_ZIP" target/${{ matrix.target }}/release/hwatch.exe
 
-      # Build the user-facing release .deb from the packaged tarball.
-      - name: Build deb
+      - name: Build standalone Debian package
         id: deb
         if: matrix.ext == 'deb'
         run: |
-          _TAR=hwatch-${{ steps.package_version.outputs.version }}.${{ matrix.target }}.tar.gz
-          docker run -i "greymd/tar2deb:1.0.1" < "$_TAR" \
-            2> >(grep -vE 'warning: the authors of lintian do not recommend running it with root privileges!|gpg: skipped .*secret key not available|gpg: .*clearsign failed: secret key not available|debsign: gpg error occurred!  Aborting....|debuild: fatal error at line 1295:|running debsign failed' >&2) \
-            > hwatch-${{ steps.package_version.outputs.version }}.${{ matrix.target }}.deb
-          echo "sha256=$( sha256sum hwatch-${{ steps.package_version.outputs.version }}.${{ matrix.target }}.deb | awk '{print $1}' )" >> $GITHUB_OUTPUT
+          version="${{ steps.package_version.outputs.version }}"
+          deb="hwatch-$version.${{ matrix.target }}.deb"
+          bash package/build-release-deb.sh "$version" "target/${{ matrix.target }}/release/hwatch" "$deb"
+          echo "sha256=$(sha256sum "$deb" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
 
       - name: Upload artifact
         if: matrix.ext == 'deb'
@@ -322,7 +320,7 @@ jobs:
             || true
 
           buildreq="$(find "$TOPDIR/SRPMS" -name '*.buildreqs.nosrc.rpm' -print -quit)"
-          dnf install -y "$buildreq"
+          dnf --setopt=tsflags= install -y "$buildreq"
 
           rpmbuild -bb "$SPECDIR/hwatch.spec" \
             --define "_topdir $TOPDIR" \

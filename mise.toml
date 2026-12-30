@@ -121,11 +121,14 @@ run = """
 description = "Run lintian -EvIL +pedantic for the Debian source package in Docker"
 
 [tasks.debian_test]
-depends = ["debian_lintian"]
+depends = ["debian_image_build"]
 run = """
-  printf '%s\n' "Debian packaging checks completed."
+  docker run --rm \
+    -v "$PWD":/work:ro \
+    "${DEBIAN_PACKAGING_IMAGE:-hwatch-debian-upload}" \
+    hwatch-debian-build /work test
 """
-description = "Build the Debian source package and run lintian checks in Docker"
+description = "Build and lint a temporary Debian source package from local HEAD and the current package/debian files"
 
 [tasks.debian_sign]
 depends = ["debian_source"]

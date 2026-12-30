@@ -339,7 +339,7 @@ mod tests {
             }),
         };
 
-        assert_eq!(input.to_str(), "ctrl-unknown");
+        assert_eq!(input.format_key(), "ctrl-unknown");
     }
 
     #[test]
@@ -355,10 +355,81 @@ mod tests {
     fn default_keymap_contains_expected_bindings() {
         let keymap = default_keymap();
 
-        assert!(!keymap.is_empty());
+        assert_eq!(keymap.len(), DEFAULT_KEYMAP.len());
         assert!(keymap.values().any(|v| v.action == InputAction::Quit));
         assert!(keymap
             .values()
             .any(|v| v.action == InputAction::TogglePause));
+    }
+
+    #[test]
+    fn keymap_accepts_both_separators_and_quoted_actions() {
+        let q = Event::Key(crossterm::event::KeyEvent::new(
+            KeyCode::Char('q'),
+            KeyModifiers::empty(),
+        ));
+        for option in ["q=help", "q:help", " q = \"help\" ", "q : 'help'"] {
+            let keymap = generate_keymap(vec![option]).unwrap();
+            assert_eq!(keymap[&q].action, InputAction::Help, "{option}");
+        }
+    }
+
+    #[test]
+    fn keymap_accepts_escaped_keys_and_actions() {
+        for (option, key) in [
+            (r"\:=help", ':'),
+            (r"\==help", '='),
+            (r"\\=help", '\\'),
+            (r"\#=help", '#'),
+            (r"\;=help", ';'),
+            (r"q=\x0068elp", 'q'),
+            (r#"q="he"lp"#, 'q'),
+        ] {
+            let keymap = generate_keymap(vec![option]).unwrap();
+            let event = Event::Key(crossterm::event::KeyEvent::new(
+                KeyCode::Char(key),
+                KeyModifiers::empty(),
+            ));
+            assert_eq!(keymap[&event].action, InputAction::Help, "{option}");
+        }
+    }
+
+    #[test]
+    fn keymap_merges_multiline_and_repeated_options_before_decoding_actions() {
+        let keymap = generate_keymap(vec![
+            "# custom bindings\r\nctrl-x=invalid\r\n\r\n; mouse\r\nmouse-scroll_up=help",
+            "ctrl-x=quit",
+        ])
+        .unwrap();
+
+        let action = |key| {
+            keymap
+                .values()
+                .find(|v| v.input.format_key() == key)
+                .unwrap()
+                .action
+        };
+        assert_eq!(action("ctrl-x"), InputAction::Quit);
+        assert_eq!(action("mouse-scroll_up"), InputAction::Help);
+        assert_eq!(action("p"), InputAction::TogglePause);
+    }
+
+    #[test]
+    fn keymap_rejects_malformed_bindings() {
+        for option in [
+            "q",
+            "=quit",
+            "q=",
+            "q=\"quit",
+            r"\=quit",
+            r"q=\x123",
+            r"q=\xD800",
+            "[section]\nq=quit",
+            "q=invalid",
+            "unknown=quit",
+            "q=quit\nj=invalid",
+        ] {
+            assert!(generate_keymap(vec![option]).is_err(), "{option}");
+        }
     }
 }

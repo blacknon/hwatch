@@ -79,20 +79,18 @@ impl App<'_> {
 
     fn draw_filter_cursor(&mut self, f: &mut Frame) {
         match self.input_mode {
-            InputMode::Filter | InputMode::RegexFilter => {
-                if self.show_header {
-                    let cursor_x =
-                        self.header_area.area.x + self.header_area.input_text.width() as u16 + 1;
-                    let cursor_y = self.header_area.area.y + 1;
+            InputMode::Filter | InputMode::RegexFilter if self.show_header => {
+                let cursor_x =
+                    self.header_area.area.x + self.header_area.input_text.width() as u16 + 1;
+                let cursor_y = self.header_area.area.y + 1;
 
-                    let area = f.area();
-                    let max_x = area.width.saturating_sub(1);
-                    let max_y = area.height.saturating_sub(1);
-                    let x = cursor_x.min(max_x);
-                    let y = cursor_y.min(max_y);
+                let area = f.area();
+                let max_x = area.width.saturating_sub(1);
+                let max_y = area.height.saturating_sub(1);
+                let x = cursor_x.min(max_x);
+                let y = cursor_y.min(max_y);
 
-                    f.set_cursor_position(Position { x, y });
-                }
+                f.set_cursor_position(Position { x, y });
             }
             _ => {}
         }

@@ -1,0 +1,39 @@
+Description: Build with chardetng 1 in Debian unstable
+ Preserve the existing UTF-8 and ISO-2022-JP detection behavior.
+Origin: upstream, https://github.com/blacknon/hwatch/commit/1e29715e1ce954a99c5cffe729c5d37904aa11ea
+Forwarded: not-needed
+
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -26,7 +26,7 @@
+ tempfile = ">=3.24.0, <4"
+
+ [dependencies]
+-chardetng = "0.1.17"
++chardetng = "1"
+ chrono = { version = ">=0.4.42, <0.5", default-features = false, features = ["clock"] }
+ clap = { version = ">=4.5.45, <5", features = ["cargo"] }
+ crossterm = ">=0.28.1, <0.30"
+--- a/crates/core/exec_result.rs
++++ b/crates/core/exec_result.rs
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by an MIT license
+ // that can be found in the LICENSE file.
+
+-use chardetng::EncodingDetector;
++use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
+ use flate2::{read::GzDecoder, write::GzEncoder};
+ use serde::{Deserialize, Serialize};
+ use std::io::{Read, Write};
+@@ -152,9 +152,9 @@
+         return String::new();
+     }
+
+-    let mut detector = EncodingDetector::new();
++    let mut detector = EncodingDetector::new(Iso2022JpDetection::Allow);
+     detector.feed(data, true);
+-    let encoding = detector.guess(None, true);
++    let encoding = detector.guess(None, Utf8Detection::Allow);
+     let (cow, _, _) = encoding.decode(data);
+     cow.into_owned()
+ }

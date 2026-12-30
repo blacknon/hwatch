@@ -5,7 +5,7 @@
 #[warn(unused)]
 use tui::{
     prelude::Line,
-    style::{Style, Stylize},
+    style::{Modifier, Style},
     text::Span,
 };
 
@@ -14,7 +14,7 @@ use hwatch_diffmode::{
     render_diff_rows_as_batch, render_diff_rows_as_watch, text_eq_ignoring_space_blocks, DiffMode,
     DiffModeExt, DiffModeOptions, DiffRow, DifferenceType,
 };
-use similar::{ChangeTag, InlineChange, TextDiff};
+use similar::{ChangeTag, DiffableStr, InlineChange, TextDiff};
 use std::cmp;
 
 pub struct DiffModeAtLineDiff {
@@ -60,11 +60,11 @@ impl DiffMode for DiffModeAtLineDiff {
             (false, true) => "Line(Only)",
             (false, false) => "Line      ",
         };
-        return String::from(header_text);
+        String::from(header_text)
     }
 
     fn get_support_only_diffline(&self) -> bool {
-        return true;
+        true
     }
 
     fn set_option(&mut self, options: DiffModeOptions) {
@@ -94,48 +94,40 @@ fn gen_line_diff_rows<'a>(
     is_word_highlight: bool,
     options: &DiffModeOptions,
 ) -> (usize, Vec<DiffRow<'a>>) {
-    let text_dest = dest.to_string();
-    let text_dest_bytes = text_dest.as_bytes().to_vec();
-
-    // tab expand src
-    let text_src = src.to_string();
-    let text_src_bytes = text_src.as_bytes().to_vec();
-
-    // Create diff data
-    let diff_set = TextDiff::from_lines(&text_src_bytes, &text_dest_bytes);
-
-    // src and dest text's line count.
-    let src_len = diff_set.old_slices().len();
-    let dest_len = diff_set.new_slices().len();
+    // Keep the tokenized lines for whitespace comparisons on both similar 2 and 3.
+    let src_lines = src.tokenize_lines();
+    let dest_lines = dest.tokenize_lines();
+    let diff_set = TextDiff::configure()
+        .newline_terminated(true)
+        .diff_slices(&src_lines, &dest_lines);
 
     // get line_number width
-    let header_width = cmp::max(src_len, dest_len).to_string().chars().count();
+    let header_width = cmp::max(src_lines.len(), dest_lines.len())
+        .to_string()
+        .len();
 
     // create result
     let mut rows = vec![];
     for op in diff_set.ops().iter() {
         if options.get_ignore_spaceblock()
             && op.old_range().len() == op.new_range().len()
-            && op.old_range().len() > 0
+            && !op.old_range().is_empty()
         {
-            let old_slices = &diff_set.old_slices()[op.old_range()];
-            let new_slices = &diff_set.new_slices()[op.new_range()];
+            let old_slices = &src_lines[op.old_range()];
+            let new_slices = &dest_lines[op.new_range()];
 
-            for (index, (old, new)) in old_slices.iter().zip(new_slices.iter()).enumerate() {
-                let old_line = String::from_utf8_lossy(old);
-                let new_line = String::from_utf8_lossy(new);
-
-                if text_eq_ignoring_space_blocks(&old_line, &new_line, true) {
+            for (index, (&old_line, &new_line)) in old_slices.iter().zip(new_slices).enumerate() {
+                if text_eq_ignoring_space_blocks(old_line, new_line, true) {
                     if let Some(row) =
-                        gen_equal_row_from_line(&new_line, op.new_range().start + index, options)
+                        gen_equal_row_from_line(new_line, op.new_range().start + index, options)
                     {
                         rows.push(row);
                     }
                 } else {
                     if is_word_highlight {
                         rows.extend(gen_word_diff_rows_ignoring_spaceblocks(
-                            &old_line,
-                            &new_line,
+                            old_line,
+                            new_line,
                             op.old_range().start + index,
                             op.new_range().start + index,
                             options,
@@ -143,7 +135,7 @@ fn gen_line_diff_rows<'a>(
                     } else {
                         if let Some(row) = gen_simple_line_diff_row(
                             ChangeTag::Delete,
-                            &old_line,
+                            old_line,
                             op.old_range().start + index,
                             options,
                         ) {
@@ -151,7 +143,7 @@ fn gen_line_diff_rows<'a>(
                         }
                         if let Some(row) = gen_simple_line_diff_row(
                             ChangeTag::Insert,
-                            &new_line,
+                            new_line,
                             op.new_range().start + index,
                             options,
                         ) {
@@ -224,13 +216,13 @@ fn gen_simple_line_diff_row<'a>(
             "-  ",
             DifferenceType::Rem,
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
         ),
         ChangeTag::Insert => (
             "+  ",
             DifferenceType::Add,
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
         ),
         ChangeTag::Equal => return gen_equal_row_from_line(line, line_index, options),
     };
@@ -300,10 +292,10 @@ fn build_word_highlight_row<'a>(
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM),
             Style::default()
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_REM)
-                .reversed()
+                .add_modifier(Modifier::REVERSED)
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
-            ansi_term::Style::new()
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
+            nu_ansi_term::Style::new()
                 .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
                 .on(hwatch_diffmode::COLOR_BATCH_LINE_REM),
         ),
@@ -313,10 +305,10 @@ fn build_word_highlight_row<'a>(
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD),
             Style::default()
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD)
-                .reversed()
+                .add_modifier(Modifier::REVERSED)
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
-            ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
-            ansi_term::Style::new()
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
+            nu_ansi_term::Style::new()
                 .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
                 .on(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
         ),
@@ -398,10 +390,175 @@ fn gen_word_diff_rows_ignoring_spaceblocks<'a>(
     ]
 }
 
+fn gen_line_diff_row<'a>(
+    change: &InlineChange<str>,
+    is_word_highlight: bool,
+    options: &DiffModeOptions,
+) -> Option<DiffRow<'a>> {
+    let mut result_line_spans = vec![];
+    let mut result_str_elements = vec![];
+
+    // set variables related to output
+    let (
+        line_number,
+        line_header,
+        diff_type,
+        tui_line_style,
+        tui_line_highlight_style,
+        tui_line_header_style,
+        str_line_style,
+        str_line_highlight_style,
+        strip_ansi,
+    ) = match change.tag() {
+        ChangeTag::Equal => {
+            // If is_only_diffline is valid, it will not be output in the first place, so it will return here.
+            if options.get_only_diffline() {
+                return None;
+            }
+
+            (
+                change.old_index().unwrap() as i32,
+                "   ",
+                DifferenceType::Same,
+                Style::default(),
+                Style::default(),
+                Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_DEFAULT),
+                nu_ansi_term::Style::new(),
+                nu_ansi_term::Style::new(),
+                false,
+            )
+        }
+        ChangeTag::Delete => (
+            change.old_index().unwrap() as i32,
+            "-  ",
+            DifferenceType::Rem,
+            Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM),
+            Style::default()
+                .fg(hwatch_diffmode::COLOR_WATCH_LINE_REM)
+                .add_modifier(Modifier::REVERSED)
+                .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
+            Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_REM),
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
+            nu_ansi_term::Style::new()
+                .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
+                .on(hwatch_diffmode::COLOR_BATCH_LINE_REM),
+            true,
+        ),
+        ChangeTag::Insert => (
+            change.new_index().unwrap() as i32,
+            "+  ",
+            DifferenceType::Add,
+            Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD),
+            Style::default()
+                .fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD)
+                .add_modifier(Modifier::REVERSED)
+                .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
+            Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_ADD),
+            nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
+            nu_ansi_term::Style::new()
+                .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
+                .on(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
+            true,
+        ),
+    };
+
+    // create result_line and result_str
+    result_line_spans.push(Span::styled(line_header.to_string(), tui_line_style));
+    result_str_elements.push(str_line_style.paint(line_header.to_string()).to_string());
+    for &(emphasized, value) in change.values() {
+        let line_data = if strip_ansi {
+            ansi::get_ansi_strip_str(value)
+        } else {
+            value.to_owned()
+        };
+
+        if is_word_highlight && emphasized {
+            // word highlight
+            // line push
+            result_line_spans.push(Span::styled(
+                line_data.to_string(),
+                tui_line_highlight_style,
+            ));
+
+            // str push
+            result_str_elements.push(
+                str_line_highlight_style
+                    .paint(line_data.to_string())
+                    .to_string(),
+            );
+        } else {
+            // normal
+            match change.tag() {
+                ChangeTag::Equal => {
+                    if options.get_color() {
+                        result_line_spans = vec![Span::from(line_header)];
+                        let colored_data = ansi::bytes_to_text(line_data.as_bytes());
+
+                        for d in colored_data.lines {
+                            for x in d.spans {
+                                result_line_spans.push(x);
+                            }
+                        }
+                        result_str_elements
+                            .push(str_line_style.paint(line_data.to_string()).to_string());
+                    } else {
+                        let color_strip_data = ansi::get_ansi_strip_str(&line_data);
+                        result_line_spans.push(Span::styled(line_data.to_string(), tui_line_style));
+                        result_str_elements.push(
+                            str_line_style
+                                .paint(color_strip_data.to_string())
+                                .to_string(),
+                        );
+                    }
+                }
+                _ => {
+                    result_str_elements.push(
+                        str_line_style
+                            .paint(line_data.trim_end_matches('\n'))
+                            .to_string(),
+                    );
+                    result_line_spans.push(Span::styled(line_data, tui_line_style));
+                }
+            }
+        }
+    }
+
+    let result_line = Line::from(result_line_spans);
+    let result_str = result_str_elements
+        .join("")
+        .trim_end_matches('\n')
+        .to_string();
+
+    let _ = tui_line_header_style;
+    Some(DiffRow {
+        watch_line: result_line,
+        batch_line: result_str.trim_end_matches('\n').to_string(),
+        line_number: Some((line_number + 1) as usize),
+        diff_type,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tui::style::Modifier;
+
+    #[test]
+    fn word_diff_preserves_unicode_and_line_numbers() {
+        let (_, rows) = gen_line_diff_rows(
+            "変化なし\n東京 🗼 晴れ",
+            "変化なし\n東京 🗼 雨",
+            true,
+            &DiffModeOptions::new(),
+        );
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].diff_type, DifferenceType::Same);
+        for (row, text) in rows[1..].iter().zip(["東京 🗼 雨", "東京 🗼 晴れ"]) {
+            assert_eq!(row.line_number, Some(2));
+            assert!(row.watch_line.to_string().ends_with(text));
+            assert!(ansi::get_ansi_strip_str(&row.batch_line).ends_with(text));
+        }
+    }
 
     #[test]
     fn spaceblock_only_changes_become_equal_rows_when_enabled() {
@@ -449,163 +606,4 @@ mod tests {
             .add_modifier
             .contains(Modifier::REVERSED));
     }
-}
-
-fn gen_line_diff_row<'a>(
-    change: &InlineChange<[u8]>,
-    is_word_highlight: bool,
-    options: &DiffModeOptions,
-) -> Option<DiffRow<'a>> {
-    let mut result_line_spans = vec![];
-    let mut result_str_elements = vec![];
-
-    // set variables related to output
-    let line_number: i32;
-    let line_header: &str;
-    let diff_type: DifferenceType;
-    let tui_line_style: Style;
-    let tui_line_highlight_style: Style;
-    let tui_line_header_style: Style;
-    let str_line_style: ansi_term::Style;
-    let str_line_highlight_style: ansi_term::Style;
-    let strip_ansi: bool;
-    match change.tag() {
-        ChangeTag::Equal => {
-            // If is_only_diffline is valid, it will not be output in the first place, so it will return here.
-            if options.get_only_diffline() {
-                return None;
-            }
-
-            line_number = change.old_index().unwrap() as i32;
-            line_header = "   ";
-            diff_type = DifferenceType::Same;
-            tui_line_style = Style::default();
-            tui_line_highlight_style = Style::default();
-            tui_line_header_style =
-                Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_DEFAULT);
-            str_line_style = ansi_term::Style::new();
-            str_line_highlight_style = ansi_term::Style::new();
-            strip_ansi = false;
-        }
-        ChangeTag::Delete => {
-            line_number = change.old_index().unwrap() as i32;
-            line_header = "-  ";
-            diff_type = DifferenceType::Rem;
-            tui_line_style = Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM);
-            tui_line_highlight_style = Style::default()
-                .fg(hwatch_diffmode::COLOR_WATCH_LINE_REM)
-                .reversed()
-                .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG);
-            tui_line_header_style =
-                Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_REM);
-            str_line_style = ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM);
-            str_line_highlight_style = ansi_term::Style::new()
-                .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
-                .on(hwatch_diffmode::COLOR_BATCH_LINE_REM);
-            strip_ansi = true;
-        }
-        ChangeTag::Insert => {
-            line_number = change.new_index().unwrap() as i32;
-            line_header = "+  ";
-            diff_type = DifferenceType::Add;
-            tui_line_style = Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD);
-            tui_line_highlight_style = Style::default()
-                .fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD)
-                .reversed()
-                .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG);
-            tui_line_header_style =
-                Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_ADD);
-            str_line_style = ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD);
-            str_line_highlight_style = ansi_term::Style::new()
-                .fg(hwatch_diffmode::COLOR_BATCH_LINE_REVERSE_FG)
-                .on(hwatch_diffmode::COLOR_BATCH_LINE_ADD);
-            strip_ansi = true;
-        }
-    };
-
-    // create result_line and result_str
-    result_line_spans.push(Span::styled(format!("{line_header}"), tui_line_style));
-    result_str_elements.push(
-        str_line_style
-            .paint(format!("{line_header}").to_string())
-            .to_string(),
-    );
-    for (emphasized, value) in change.iter_strings_lossy() {
-        let mut line_data = value.to_string();
-        if strip_ansi {
-            line_data = ansi::get_ansi_strip_str(&line_data);
-        }
-
-        if is_word_highlight && emphasized {
-            // word highlight
-            // line push
-            result_line_spans.push(Span::styled(
-                format!("{line_data}"),
-                tui_line_highlight_style,
-            ));
-
-            // str push
-            result_str_elements.push(
-                str_line_highlight_style
-                    .paint(format!("{line_data}"))
-                    .to_string(),
-            );
-        } else {
-            // normal
-            match change.tag() {
-                ChangeTag::Equal => {
-                    if options.get_color() {
-                        result_line_spans = vec![Span::from(line_header)];
-                        let colored_data = ansi::bytes_to_text(format!("{line_data}").as_bytes());
-
-                        for d in colored_data.lines {
-                            for x in d.spans {
-                                result_line_spans.push(x);
-                            }
-                        }
-                        result_str_elements.push(
-                            str_line_style
-                                .paint(format!("{line_data}").to_string())
-                                .to_string(),
-                        );
-                    } else {
-                        let color_strip_data = ansi::get_ansi_strip_str(&line_data);
-                        result_line_spans
-                            .push(Span::styled(format!("{line_data}"), tui_line_style));
-                        result_str_elements.push(
-                            str_line_style
-                                .paint(format!("{color_strip_data}").to_string())
-                                .to_string(),
-                        );
-                    }
-                }
-                _ => {
-                    line_data = ansi::get_ansi_strip_str(&value);
-                    let color_strip_data = ansi::get_ansi_strip_str(&line_data)
-                        .trim_end_matches('\n')
-                        .to_string();
-                    result_line_spans.push(Span::styled(format!("{line_data}"), tui_line_style));
-                    result_str_elements.push(
-                        str_line_style
-                            .paint(format!("{color_strip_data}").to_string())
-                            .to_string(),
-                    );
-                }
-            }
-        }
-    }
-
-    let result_line = Line::from(result_line_spans);
-    let result_str = result_str_elements
-        .join("")
-        .trim_end_matches('\n')
-        .to_string();
-
-    let _ = tui_line_header_style;
-    Some(DiffRow {
-        watch_line: result_line,
-        batch_line: result_str.trim_end_matches('\n').to_string(),
-        line_number: Some((line_number + 1) as usize),
-        diff_type,
-    })
 }
