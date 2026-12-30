@@ -1,5 +1,6 @@
 Description: Build with chardetng 1 in Debian unstable
  Preserve the existing UTF-8 and ISO-2022-JP detection behavior.
+Origin: upstream, https://github.com/blacknon/hwatch/commit/1e29715e1ce954a99c5cffe729c5d37904aa11ea
 Forwarded: not-needed
 
 --- a/Cargo.toml

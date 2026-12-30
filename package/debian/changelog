@@ -2,6 +2,8 @@ hwatch (0.4.3-1) unstable; urgency=medium
 
   * New upstream release.
   * Replace unmaintained ansi-term with nu-ansi-term upstream.
+  * Update build dependencies and adapt to chardetng 1 in unstable.
+  * Install Bash, fish and Zsh completions at their expected paths.
 
  -- blacknon <blacknon@orebibou.com>  Sun, 30 Aug 2026 12:00:00 +0900
 

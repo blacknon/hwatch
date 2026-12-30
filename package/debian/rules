@@ -17,6 +17,10 @@ export CARGO_REGISTRY = $(CURDIR)/debian/cargo_registry
 execute_after_dh_auto_clean:
 	rm -rf debian/cargo_home debian/cargo_registry
 
+execute_after_dh_install:
+	install -Dm644 completion/bash/hwatch-completion.bash \
+		debian/hwatch/usr/share/bash-completion/completions/hwatch
+
 override_dh_auto_build:
 	dh_auto_build -- --release --all-features
 
