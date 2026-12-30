@@ -4,15 +4,15 @@ Forwarded: not-needed
 
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -28,7 +28,7 @@
+@@ -26,7 +26,7 @@
  tempfile = ">=3.24.0, <4"
 
  [dependencies]
 -chardetng = "0.1.17"
 +chardetng = "1"
- chrono = ">=0.4.42, <0.5"
- clap = { version = ">=4.5.45, <5", features = ["cargo", "derive"] }
- config = { version = ">=0.15.9, <0.16", default-features = false, features = [
+ chrono = { version = ">=0.4.42, <0.5", default-features = false, features = ["clock"] }
+ clap = { version = ">=4.5.45, <5", features = ["cargo"] }
+ crossterm = ">=0.28.1, <0.30"
 --- a/crates/core/exec_result.rs
 +++ b/crates/core/exec_result.rs
 @@ -2,7 +2,7 @@

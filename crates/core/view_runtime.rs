@@ -2,12 +2,12 @@
 // Use of this source code is governed by an MIT license
 // that can be found in the LICENSE file.
 
-use crossbeam_channel::Sender;
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
+use std::sync::mpsc::Sender;
 use std::time::Duration;
 use std::{error::Error, io};
 use tui::{backend::CrosstermBackend, Terminal};

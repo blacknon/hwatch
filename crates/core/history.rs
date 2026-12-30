@@ -453,9 +453,23 @@ mod tests {
     }
 
     #[test]
+    fn history_summary_counts_unequal_blocks_and_resets_between_runs() {
+        let mut summary = HistorySummary::init();
+        summary.calc("a\nb\nc\nd\n", "a\nx\nd\ny\nz", true, false);
+        assert_eq!((summary.line_add, summary.line_rem), (3, 2));
+        assert!(summary.char_add > 0 && summary.char_rem > 0);
+
+        summary.calc("", "one\ntwo\n", false, false);
+        assert_eq!((summary.line_add, summary.line_rem), (2, 0));
+        assert_eq!((summary.char_add, summary.char_rem), (0, 0));
+        summary.calc("one\ntwo\n", "", false, false);
+        assert_eq!((summary.line_add, summary.line_rem), (0, 2));
+    }
+
+    #[test]
     fn calc_char_diff_handles_replace_blocks() {
         let diff = TextDiff::from_lines("kitten\n", "sitten\n");
-        let (char_add, char_rem) = calc_char_diff(diff.iter_all_changes().collect());
+        let (char_add, char_rem) = calc_char_diff(diff.iter_all_changes());
 
         assert_eq!((char_add, char_rem), (1, 1));
     }

@@ -95,8 +95,8 @@ fn gen_line_diff_rows<'a>(
     options: &DiffModeOptions,
 ) -> (usize, Vec<DiffRow<'a>>) {
     // Keep the tokenized lines for whitespace comparisons on both similar 2 and 3.
-    let src_lines = src.as_bytes().tokenize_lines();
-    let dest_lines = dest.as_bytes().tokenize_lines();
+    let src_lines = src.tokenize_lines();
+    let dest_lines = dest.tokenize_lines();
     let diff_set = TextDiff::configure()
         .newline_terminated(true)
         .diff_slices(&src_lines, &dest_lines);
@@ -116,21 +116,18 @@ fn gen_line_diff_rows<'a>(
             let old_slices = &src_lines[op.old_range()];
             let new_slices = &dest_lines[op.new_range()];
 
-            for (index, (old, new)) in old_slices.iter().zip(new_slices.iter()).enumerate() {
-                let old_line = String::from_utf8_lossy(old);
-                let new_line = String::from_utf8_lossy(new);
-
-                if text_eq_ignoring_space_blocks(&old_line, &new_line, true) {
+            for (index, (&old_line, &new_line)) in old_slices.iter().zip(new_slices).enumerate() {
+                if text_eq_ignoring_space_blocks(old_line, new_line, true) {
                     if let Some(row) =
-                        gen_equal_row_from_line(&new_line, op.new_range().start + index, options)
+                        gen_equal_row_from_line(new_line, op.new_range().start + index, options)
                     {
                         rows.push(row);
                     }
                 } else {
                     if is_word_highlight {
                         rows.extend(gen_word_diff_rows_ignoring_spaceblocks(
-                            &old_line,
-                            &new_line,
+                            old_line,
+                            new_line,
                             op.old_range().start + index,
                             op.new_range().start + index,
                             options,
@@ -138,7 +135,7 @@ fn gen_line_diff_rows<'a>(
                     } else {
                         if let Some(row) = gen_simple_line_diff_row(
                             ChangeTag::Delete,
-                            &old_line,
+                            old_line,
                             op.old_range().start + index,
                             options,
                         ) {
@@ -146,7 +143,7 @@ fn gen_line_diff_rows<'a>(
                         }
                         if let Some(row) = gen_simple_line_diff_row(
                             ChangeTag::Insert,
-                            &new_line,
+                            new_line,
                             op.new_range().start + index,
                             options,
                         ) {
@@ -394,7 +391,7 @@ fn gen_word_diff_rows_ignoring_spaceblocks<'a>(
 }
 
 fn gen_line_diff_row<'a>(
-    change: &InlineChange<[u8]>,
+    change: &InlineChange<str>,
     is_word_highlight: bool,
     options: &DiffModeOptions,
 ) -> Option<DiffRow<'a>> {
@@ -468,11 +465,12 @@ fn gen_line_diff_row<'a>(
     // create result_line and result_str
     result_line_spans.push(Span::styled(line_header.to_string(), tui_line_style));
     result_str_elements.push(str_line_style.paint(line_header.to_string()).to_string());
-    for (emphasized, value) in change.iter_strings_lossy() {
-        let mut line_data = value.to_string();
-        if strip_ansi {
-            line_data = ansi::get_ansi_strip_str(&line_data);
-        }
+    for &(emphasized, value) in change.values() {
+        let line_data = if strip_ansi {
+            ansi::get_ansi_strip_str(value)
+        } else {
+            value.to_owned()
+        };
 
         if is_word_highlight && emphasized {
             // word highlight
@@ -514,16 +512,12 @@ fn gen_line_diff_row<'a>(
                     }
                 }
                 _ => {
-                    line_data = ansi::get_ansi_strip_str(&value);
-                    let color_strip_data = ansi::get_ansi_strip_str(&line_data)
-                        .trim_end_matches('\n')
-                        .to_string();
-                    result_line_spans.push(Span::styled(line_data.to_string(), tui_line_style));
                     result_str_elements.push(
                         str_line_style
-                            .paint(color_strip_data.to_string())
+                            .paint(line_data.trim_end_matches('\n'))
                             .to_string(),
                     );
+                    result_line_spans.push(Span::styled(line_data, tui_line_style));
                 }
             }
         }
@@ -548,6 +542,23 @@ fn gen_line_diff_row<'a>(
 mod tests {
     use super::*;
     use tui::style::Modifier;
+
+    #[test]
+    fn word_diff_preserves_unicode_and_line_numbers() {
+        let (_, rows) = gen_line_diff_rows(
+            "変化なし\n東京 🗼 晴れ",
+            "変化なし\n東京 🗼 雨",
+            true,
+            &DiffModeOptions::new(),
+        );
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].diff_type, DifferenceType::Same);
+        for (row, text) in rows[1..].iter().zip(["東京 🗼 雨", "東京 🗼 晴れ"]) {
+            assert_eq!(row.line_number, Some(2));
+            assert!(row.watch_line.to_string().ends_with(text));
+            assert!(ansi::get_ansi_strip_str(&row.batch_line).ends_with(text));
+        }
+    }
 
     #[test]
     fn spaceblock_only_changes_become_equal_rows_when_enabled() {

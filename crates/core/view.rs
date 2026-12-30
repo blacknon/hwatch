@@ -8,8 +8,8 @@ mod runtime;
 use self::runtime::{restore_terminal, setup_terminal, spawn_input_thread};
 
 // module
-use crossbeam_channel::{Receiver, Sender};
 use std::error::Error;
+use std::sync::mpsc::{Receiver, Sender};
 use tui::style::Color;
 
 // local module

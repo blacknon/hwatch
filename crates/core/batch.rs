@@ -2,7 +2,7 @@
 // Use of this source code is governed by an MIT license
 // that can be found in the LICENSE file.
 
-use crossbeam_channel::Receiver;
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::{collections::HashMap, io};
 
@@ -399,12 +399,12 @@ mod tests {
     use super::*;
     use crate::common::{load_logfile, OutputMode};
     use crate::diffmode_plane::DiffModeAtPlane;
-    use crossbeam_channel::unbounded;
     use proptest::prelude::*;
+    use std::sync::mpsc::channel;
     use tempfile::NamedTempFile;
 
     fn new_batch(output_mode: OutputMode) -> Batch {
-        let (_tx, rx) = unbounded();
+        let (_tx, rx) = channel();
         let diff_modes: Vec<DiffModeRef> = vec![std::rc::Rc::new(std::cell::RefCell::new(
             Box::new(DiffModeAtPlane::new()),
         ))];

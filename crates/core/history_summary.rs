@@ -2,71 +2,43 @@
 // Use of this source code is governed by an MIT license
 // that can be found in the LICENSE file.
 
-use rayon::prelude::*;
-use similar::{Change, ChangeTag, TextDiff};
-use std::sync::{Arc, Mutex};
+use similar::{Change, ChangeTag, DiffTag, TextDiff};
+use std::borrow::Cow;
 
 use super::HistorySummary;
 
 impl HistorySummary {
     pub fn calc(&mut self, src: &str, dest: &str, enable_char_diff: bool, ignore_spaceblock: bool) {
-        // reset
-        self.line_add = 0;
-        self.line_rem = 0;
-        self.char_add = 0;
-        self.char_rem = 0;
-
-        let line_add = Arc::new(Mutex::new(0));
-        let line_rem = Arc::new(Mutex::new(0));
-        let char_add = Arc::new(Mutex::new(0));
-        let char_rem = Arc::new(Mutex::new(0));
-
-        let src = if ignore_spaceblock {
-            hwatch_diffmode::normalize_space_blocks(src)
+        *self = Self::init();
+        let (src, dest) = if ignore_spaceblock {
+            (
+                Cow::Owned(hwatch_diffmode::normalize_space_blocks(src)),
+                Cow::Owned(hwatch_diffmode::normalize_space_blocks(dest)),
+            )
         } else {
-            src.to_string()
+            (Cow::Borrowed(src), Cow::Borrowed(dest))
         };
-        let dest = if ignore_spaceblock {
-            hwatch_diffmode::normalize_space_blocks(dest)
-        } else {
-            dest.to_string()
-        };
+        let line_diff = TextDiff::from_lines(src.as_ref(), dest.as_ref());
 
-        let line_diff = TextDiff::from_lines(&src, &dest);
-
-        line_diff.ops().par_iter().for_each(|l_op| {
-            for change in line_diff.iter_inline_changes(l_op) {
-                let mut line_add_lock = line_add.lock().unwrap();
-                let mut line_rem_lock = line_rem.lock().unwrap();
-                match change.tag() {
-                    ChangeTag::Insert => {
-                        *line_add_lock += 1;
-                    }
-                    ChangeTag::Delete => {
-                        *line_rem_lock += 1;
-                    }
-                    ChangeTag::Equal => {}
-                }
+        // A replacement contributes both removed and added lines.
+        for op in line_diff.ops() {
+            if op.tag() != DiffTag::Equal {
+                self.line_rem += op.old_range().len() as u64;
+                self.line_add += op.new_range().len() as u64;
             }
-        });
-
-        if enable_char_diff {
-            let mut char_add_lock = char_add.lock().unwrap();
-            let mut char_rem_lock = char_rem.lock().unwrap();
-            let (char_add, char_rem) = self::calc_char_diff(line_diff.iter_all_changes().collect());
-
-            *char_add_lock = char_add as u64;
-            *char_rem_lock = char_rem as u64;
         }
 
-        self.line_add = *line_add.lock().unwrap();
-        self.line_rem = *line_rem.lock().unwrap();
-        self.char_add = *char_add.lock().unwrap();
-        self.char_rem = *char_rem.lock().unwrap();
+        if enable_char_diff {
+            let (char_add, char_rem) = calc_char_diff(line_diff.iter_all_changes());
+            self.char_add = char_add as u64;
+            self.char_rem = char_rem as u64;
+        }
     }
 }
 
-pub(super) fn calc_char_diff(change_set: Vec<Change<&str>>) -> (usize, usize) {
+pub(super) fn calc_char_diff<'a>(
+    change_set: impl Iterator<Item = Change<&'a str>>,
+) -> (usize, usize) {
     let mut char_add = 0;
     let mut char_rem = 0;
 

@@ -20,11 +20,11 @@ use self::results::get_near_index;
 use self::results::{command_results_equivalent, gen_diff_only_data, gen_result_items};
 
 // module
-use crossbeam_channel::{Receiver, Sender};
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
     execute,
 };
+use std::sync::mpsc::{Receiver, Sender};
 use std::{
     collections::HashMap,
     io::{self, Write},
@@ -691,10 +691,10 @@ fn is_retryable_terminal_error(message: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossbeam_channel::unbounded;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use proptest::prelude::*;
     use std::io::{self, Write};
+    use std::sync::mpsc::channel;
     use std::sync::{Arc, RwLock};
     use tui::{backend::CrosstermBackend, layout::Rect, TerminalOptions, Viewport};
 
@@ -740,7 +740,7 @@ mod tests {
 
     #[test]
     fn run_retries_retryable_draw_errors() {
-        let (tx, rx) = unbounded();
+        let (tx, rx) = channel();
         let interval = Arc::new(RwLock::new(RunInterval::default()));
         let mut app = App::new(tx.clone(), rx, interval, test_diff_modes(), 0);
         let mut writer = FlakyWriter::default();
@@ -760,7 +760,7 @@ mod tests {
 
     #[test]
     fn invalid_regex_filter_input_does_not_enable_filtering() {
-        let (tx, rx) = unbounded();
+        let (tx, rx) = channel();
         let interval = Arc::new(RwLock::new(RunInterval::default()));
         let mut app = App::new(tx, rx, interval, test_diff_modes(), 0);
 
@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn invalid_regex_filter_does_not_panic_during_match_checks() {
-        let (tx, rx) = unbounded();
+        let (tx, rx) = channel();
         let interval = Arc::new(RwLock::new(RunInterval::default()));
         let mut app = App::new(tx, rx, interval, test_diff_modes(), 0);
 

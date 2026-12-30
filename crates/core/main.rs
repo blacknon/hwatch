@@ -40,7 +40,6 @@ extern crate ratatui as tui;
 use clap::error::ErrorKind;
 use cli::{build_app, get_clap_matcher, should_continue_with_unreadable_logfile};
 use common::load_logfile;
-use crossbeam_channel::unbounded;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use diff_mode_registry::{calculate_diff_mode_header_width, register_diff_mode_name};
 use hwatch_diffmode::DiffMode;
@@ -50,6 +49,7 @@ use std::collections::HashMap;
 use std::io::IsTerminal;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::mpsc::channel;
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -187,7 +187,7 @@ fn main() {
     }
 
     // Create channel
-    let (tx, rx) = unbounded();
+    let (tx, rx) = channel();
 
     // interval
     let shared_interval: SharedInterval = match matcher.get_one::<f64>("interval") {
