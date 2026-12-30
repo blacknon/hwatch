@@ -345,7 +345,9 @@ pub fn gen_counter_str(
 
     if is_color {
         let style: nu_ansi_term::Style = match diff_type {
-            DifferenceType::Same => nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_DEFAULT),
+            DifferenceType::Same => {
+                nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_DEFAULT)
+            }
             DifferenceType::Add => nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_ADD),
             DifferenceType::Rem => nu_ansi_term::Style::default().fg(COLOR_BATCH_LINE_NUMBER_REM),
         };
