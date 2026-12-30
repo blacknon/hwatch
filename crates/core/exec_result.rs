@@ -106,7 +106,7 @@ impl CommandResult {
         self.set_data(data, OutputMode::Stderr)
     }
 
-    fn get_data(&self, data_type: OutputMode) -> String {
+    pub(crate) fn get_data(&self, data_type: OutputMode) -> String {
         let data = match data_type {
             OutputMode::Output => &self.output,
             OutputMode::Stdout => &self.stdout,

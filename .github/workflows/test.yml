@@ -124,7 +124,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup mise
-        uses: jdx/mise-action@v3
+        uses: jdx/mise-action@v5
 
       - name: Fedora mock rebuild (rawhide x86_64)
         env:
