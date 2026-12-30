@@ -73,6 +73,3 @@ name = "hwatch"
 [package.metadata.binstall]
 bin-dir = "bin/{ bin }{ binary-ext }"
 pkg-url = "{ repo }/releases/download/{ version }/{ name }-{ version }.{ target }.{ archive-format }"
-
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(skip_proptest_tests)'] }

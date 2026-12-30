@@ -694,6 +694,7 @@ mod tests {
     use super::*;
     use crossbeam_channel::unbounded;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use proptest::prelude::*;
     use std::io::{self, Write};
     use std::sync::RwLock;
     use tui::{
@@ -704,9 +705,6 @@ mod tests {
 
     use crate::diffmode_plane::DiffModeAtPlane;
     use crate::RunInterval;
-
-    #[cfg(not(skip_proptest_tests))]
-    use proptest::prelude::*;
 
     struct FlakyTestBackend {
         inner: TestBackend,
@@ -1005,7 +1003,6 @@ mod tests {
         assert!(!command_results_equivalent(&before, &after, false));
     }
 
-    #[cfg(not(skip_proptest_tests))]
     proptest! {
         #[test]
         fn gen_diff_only_data_is_empty_for_identical_inputs(text in "[^\0]{0,64}") {
