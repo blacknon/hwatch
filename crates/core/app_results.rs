@@ -9,46 +9,9 @@ use crate::history::{History, HistorySummary};
 use crate::output::WatchRenderData;
 use hwatch_diffmode::text_eq_ignoring_space_blocks;
 use similar::{ChangeTag, TextDiff};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::thread;
-
-struct DecodedCommandResult {
-    output: String,
-    stdout: String,
-    stderr: String,
-}
-
-impl DecodedCommandResult {
-    fn from_result(result: &CommandResult) -> Self {
-        Self {
-            output: result.get_output(),
-            stdout: result.get_stdout(),
-            stderr: result.get_stderr(),
-        }
-    }
-
-    fn selected_text(&self, output_mode: OutputMode) -> &str {
-        match output_mode {
-            OutputMode::Output => &self.output,
-            OutputMode::Stdout => &self.stdout,
-            OutputMode::Stderr => &self.stderr,
-        }
-    }
-}
-
-struct DecodedResultPair {
-    before: DecodedCommandResult,
-    after: DecodedCommandResult,
-}
-
-impl DecodedResultPair {
-    fn new(before: &CommandResult, after: &CommandResult) -> Self {
-        Self {
-            before: DecodedCommandResult::from_result(before),
-            after: DecodedCommandResult::from_result(after),
-        }
-    }
-}
 
 impl App<'_> {
     pub(super) fn set_output_data(&mut self, num: usize) {
@@ -163,17 +126,10 @@ impl App<'_> {
 
             let mut is_push = true;
             if self.is_filtered {
-                let result_text = match (
-                    self.output_mode,
-                    support_only_diffline,
-                    self.is_only_diffline,
-                ) {
-                    (OutputMode::Output | OutputMode::Stdout | OutputMode::Stderr, true, true) => {
-                        result.get_diff_only_data(self.ansi_color)
-                    }
-                    (_, _, _) => DecodedCommandResult::from_result(&result.command_result)
-                        .selected_text(self.output_mode)
-                        .to_string(),
+                let result_text = if support_only_diffline && self.is_only_diffline {
+                    result.get_diff_only_data(self.ansi_color)
+                } else {
+                    result.command_result.get_data(self.output_mode)
                 };
 
                 is_push = self.matches_filter_text(&result_text);
@@ -222,40 +178,31 @@ impl App<'_> {
         self.header_area.set_current_result(result.clone());
         self.header_area.update();
 
-        let mut latest_result = CommandResult::default();
         if self.results.is_empty() {
             let init_items = ResultItems::default();
 
             self.results.insert(0, init_items.clone());
             self.results_stdout.insert(0, init_items.clone());
-            self.results_stderr.insert(0, init_items.clone());
-        } else {
-            let latest_num = get_results_latest_index(&self.results);
-            latest_result = self.results[&latest_num].command_result.clone();
+            self.results_stderr.insert(0, init_items);
         }
 
-        if command_results_equivalent(&latest_result, &result, self.ignore_spaceblock) {
+        let latest_num = get_results_latest_index(&self.results);
+        let latest_result = &self.results[&latest_num].command_result;
+        if command_results_equivalent(latest_result, &result, self.ignore_spaceblock) {
             return false;
         }
 
         let stdout_latest_index = get_results_latest_index(&self.results_stdout);
-        let stdout_latest_result = self.results_stdout[&stdout_latest_index]
-            .command_result
-            .clone();
-
         let stderr_latest_index = get_results_latest_index(&self.results_stderr);
-        let stderr_latest_result = self.results_stderr[&stderr_latest_index]
-            .command_result
-            .clone();
 
         let (output_result_items, stdout_result_items, stderr_result_items) = gen_result_items(
             result,
             self.summary_enabled,
             self.enable_summary_char,
             self.ignore_spaceblock,
-            &latest_result,
-            &stdout_latest_result,
-            &stderr_latest_result,
+            latest_result,
+            &self.results_stdout[&stdout_latest_index].command_result,
+            &self.results_stderr[&stderr_latest_index].command_result,
         );
 
         let _ = self.update_result(
@@ -320,19 +267,11 @@ impl App<'_> {
 
         let mut is_push = true;
         if self.is_filtered {
-            let result_text = match (
-                self.output_mode,
-                support_only_diffline,
-                self.is_only_diffline,
-            ) {
-                (OutputMode::Output | OutputMode::Stdout | OutputMode::Stderr, true, true) => {
-                    self.results[&result_index].get_diff_only_data(self.ansi_color)
-                }
-                (_, _, _) => {
-                    DecodedCommandResult::from_result(&self.results[&result_index].command_result)
-                        .selected_text(self.output_mode)
-                        .to_string()
-                }
+            let result = &self.results[&result_index];
+            let result_text = if support_only_diffline && self.is_only_diffline {
+                result.get_diff_only_data(self.ansi_color)
+            } else {
+                result.command_result.get_data(self.output_mode)
             };
 
             is_push = self.matches_filter_text(&result_text);
@@ -400,34 +339,15 @@ impl App<'_> {
         let result_index = self.results.keys().max().unwrap_or(&0) + 1;
         self.results.insert(result_index, output_result_items);
 
-        let stdout_latest_index = get_results_latest_index(&self.results_stdout);
-        let before_result_stdout = DecodedCommandResult::from_result(
-            &self.results_stdout[&stdout_latest_index].command_result,
-        );
-        let result_stdout = DecodedCommandResult::from_result(&stdout_result_items.command_result);
-        let mut is_stdout_update = false;
-        if !text_eq_ignoring_space_blocks(
-            &before_result_stdout.stdout,
-            &result_stdout.stdout,
-            self.ignore_spaceblock,
-        ) {
-            is_stdout_update = true;
+        // Each diff already compares against that stream's latest entry with the active whitespace policy.
+        let is_stdout_update = !stdout_result_items.diff_only_data.is_empty();
+        if is_stdout_update {
             self.results_stdout
                 .insert(result_index, stdout_result_items);
         }
 
-        let stderr_latest_index = get_results_latest_index(&self.results_stderr);
-        let before_result_stderr = DecodedCommandResult::from_result(
-            &self.results_stderr[&stderr_latest_index].command_result,
-        );
-        let result_stderr = DecodedCommandResult::from_result(&stderr_result_items.command_result);
-        let mut is_stderr_update = false;
-        if !text_eq_ignoring_space_blocks(
-            &before_result_stderr.stderr,
-            &result_stderr.stderr,
-            self.ignore_spaceblock,
-        ) {
-            is_stderr_update = true;
+        let is_stderr_update = !stderr_result_items.diff_only_data.is_empty();
+        if is_stderr_update {
             self.results_stderr
                 .insert(result_index, stderr_result_items);
         }
@@ -562,71 +482,26 @@ pub(super) fn gen_result_items(
     stdout_latest_result: &CommandResult,
     stderr_latest_result: &CommandResult,
 ) -> (ResultItems, ResultItems, ResultItems) {
-    let decoded_output = DecodedResultPair::new(output_latest_result, &result);
-    let decoded_stdout = DecodedResultPair::new(stdout_latest_result, &result);
-    let decoded_stderr = DecodedResultPair::new(stderr_latest_result, &result);
-
-    let output_diff_only_data = gen_diff_only_data(
-        &decoded_output.before.output,
-        &decoded_output.after.output,
-        ignore_spaceblock,
-    );
-    let mut output_result_items = ResultItems {
-        command_result: result.clone(),
-        summary: HistorySummary::init(),
-        diff_only_data: output_diff_only_data,
+    // Each stream has its own history. Drop the decoded pair before processing the next one.
+    let build_item = |mode: OutputMode, previous: &CommandResult, current: CommandResult| {
+        let before = previous.get_data(mode);
+        let after = current.get_data(mode);
+        let diff_only_data = gen_diff_only_data(&before, &after, ignore_spaceblock);
+        let mut summary = HistorySummary::init();
+        if summary_enabled {
+            summary.calc(&before, &after, enable_summary_char, ignore_spaceblock);
+        }
+        ResultItems {
+            command_result: current,
+            summary,
+            diff_only_data,
+        }
     };
-    if summary_enabled {
-        output_result_items.summary.calc(
-            &decoded_output.before.output,
-            &decoded_output.after.output,
-            enable_summary_char,
-            ignore_spaceblock,
-        );
-    }
-
-    let stdout_diff_only_data = gen_diff_only_data(
-        &decoded_stdout.before.stdout,
-        &decoded_stdout.after.stdout,
-        ignore_spaceblock,
-    );
-    let mut stdout_result_items = ResultItems {
-        command_result: result.clone(),
-        summary: HistorySummary::init(),
-        diff_only_data: stdout_diff_only_data,
-    };
-    if summary_enabled {
-        stdout_result_items.summary.calc(
-            &decoded_stdout.before.stdout,
-            &decoded_stdout.after.stdout,
-            enable_summary_char,
-            ignore_spaceblock,
-        );
-    }
-
-    let stderr_diff_only_data = gen_diff_only_data(
-        &decoded_stderr.before.stderr,
-        &decoded_stderr.after.stderr,
-        ignore_spaceblock,
-    );
-    let mut stderr_result_items = ResultItems {
-        command_result: result.clone(),
-        summary: HistorySummary::init(),
-        diff_only_data: stderr_diff_only_data,
-    };
-    if summary_enabled {
-        stderr_result_items.summary.calc(
-            &decoded_stderr.before.stderr,
-            &decoded_stderr.after.stderr,
-            enable_summary_char,
-            ignore_spaceblock,
-        );
-    }
 
     (
-        output_result_items,
-        stdout_result_items,
-        stderr_result_items,
+        build_item(OutputMode::Output, output_latest_result, result.clone()),
+        build_item(OutputMode::Stdout, stdout_latest_result, result.clone()),
+        build_item(OutputMode::Stderr, stderr_latest_result, result),
     )
 }
 
@@ -635,49 +510,38 @@ pub(super) fn command_results_equivalent(
     after: &CommandResult,
     ignore_spaceblock: bool,
 ) -> bool {
-    let decoded = DecodedResultPair::new(before, after);
-
     before.command == after.command
         && before.status == after.status
-        && text_eq_ignoring_space_blocks(
-            &decoded.before.output,
-            &decoded.after.output,
-            ignore_spaceblock,
-        )
-        && text_eq_ignoring_space_blocks(
-            &decoded.before.stdout,
-            &decoded.after.stdout,
-            ignore_spaceblock,
-        )
-        && text_eq_ignoring_space_blocks(
-            &decoded.before.stderr,
-            &decoded.after.stderr,
-            ignore_spaceblock,
-        )
+        && [OutputMode::Output, OutputMode::Stdout, OutputMode::Stderr]
+            .into_iter()
+            .all(|mode| {
+                text_eq_ignoring_space_blocks(
+                    &before.get_data(mode),
+                    &after.get_data(mode),
+                    ignore_spaceblock,
+                )
+            })
 }
 
 pub(super) fn gen_diff_only_data(before: &str, after: &str, ignore_spaceblock: bool) -> Vec<u8> {
     let mut diff_only_data = vec![];
 
-    let before = if ignore_spaceblock {
-        hwatch_diffmode::normalize_space_blocks(before)
+    let (before, after) = if ignore_spaceblock {
+        (
+            Cow::Owned(hwatch_diffmode::normalize_space_blocks(before)),
+            Cow::Owned(hwatch_diffmode::normalize_space_blocks(after)),
+        )
     } else {
-        before.to_string()
-    };
-    let after = if ignore_spaceblock {
-        hwatch_diffmode::normalize_space_blocks(after)
-    } else {
-        after.to_string()
+        (Cow::Borrowed(before), Cow::Borrowed(after))
     };
 
-    let diff_set = TextDiff::from_lines(&before, &after);
+    let diff_set = TextDiff::from_lines(before.as_ref(), after.as_ref());
     for op in diff_set.ops() {
         for change in diff_set.iter_changes(op) {
             match change.tag() {
                 ChangeTag::Equal => {}
                 ChangeTag::Delete | ChangeTag::Insert => {
-                    let value = change.to_string().as_bytes().to_vec();
-                    diff_only_data.extend(value);
+                    diff_only_data.extend_from_slice(change.to_string().as_bytes());
                 }
             }
         }

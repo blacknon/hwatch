@@ -870,6 +870,70 @@ mod tests {
     }
 
     #[test]
+    fn gen_result_items_uses_separate_compressed_histories_without_summaries() {
+        let compressed = CommandResult {
+            is_compress: true,
+            ..CommandResult::default()
+        };
+        let output = compressed.clone().set_output(b"old combined\n".to_vec());
+        let stdout = compressed.clone().set_stdout(b"old stdout\n".to_vec());
+        let stderr = compressed.clone().set_stderr(b"old stderr\n".to_vec());
+        let current = compressed
+            .set_output(b"new stdout\nnew stderr\n".to_vec())
+            .set_stdout(b"new stdout\n".to_vec())
+            .set_stderr(b"new stderr\n".to_vec());
+
+        let (combined, out, err) =
+            gen_result_items(current, false, true, false, &output, &stdout, &stderr);
+
+        assert_eq!(
+            combined.diff_only_data,
+            b"old combined\nnew stdout\nnew stderr\n"
+        );
+        assert_eq!(out.diff_only_data, b"old stdout\nnew stdout\n");
+        assert_eq!(err.diff_only_data, b"old stderr\nnew stderr\n");
+        for item in [combined, out, err] {
+            assert_eq!((item.summary.line_add, item.summary.line_rem), (0, 0));
+            assert_eq!((item.summary.char_add, item.summary.char_rem), (0, 0));
+        }
+    }
+
+    #[test]
+    fn history_tracks_only_changes_to_each_stream_when_ignoring_space_blocks() {
+        let (tx, rx) = channel();
+        let interval = Arc::new(RwLock::new(RunInterval::default()));
+        let mut app = App::new(tx, rx, interval, test_diff_modes(), 0);
+        app.set_summary_enabled(false);
+        app.set_ignore_spaceblock(true);
+        app.set_output_mode(OutputMode::Stdout);
+        app.is_filtered = true;
+        app.filtered_text = "match".to_string();
+
+        let result = |out: &str, err: &str| {
+            CommandResult {
+                is_compress: true,
+                ..CommandResult::default()
+            }
+            .set_output(format!("{out}{err}").into_bytes())
+            .set_stdout(out.as_bytes().to_vec())
+            .set_stderr(err.as_bytes().to_vec())
+        };
+
+        assert!(app.create_result_items(result("a b\n", "match only in stderr\n"), false));
+        assert_eq!(app.history_area.get_history_size(), 1);
+        assert!(app.create_result_items(result("a  b\n", "match\n"), false));
+        assert!(!app.results_stdout.contains_key(&2));
+        assert!(app.results_stderr.contains_key(&2));
+        assert!(app.create_result_items(result("match\n", "match\n"), false));
+        assert!(app.results_stdout.contains_key(&3));
+        assert!(!app.results_stderr.contains_key(&3));
+        assert!(!app.create_result_items(result("match\n", "match\n"), false));
+        assert_eq!(app.history_area.get_history_size(), 2);
+        app.reset_history(0);
+        assert_eq!(app.history_area.get_history_size(), 2);
+    }
+
+    #[test]
     fn gen_result_items_calculates_summary_per_output_stream() {
         let previous = CommandResult::default()
             .set_output(b"out-1\nerr-1\n".to_vec())
@@ -917,6 +981,18 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn empty_diff_agrees_with_stream_equality(
+            before in "[ab \t\r\n]{0,64}",
+            after in "[ab \t\r\n]{0,64}",
+            ignore_spaceblock in any::<bool>(),
+        ) {
+            prop_assert_eq!(
+                gen_diff_only_data(&before, &after, ignore_spaceblock).is_empty(),
+                hwatch_diffmode::text_eq_ignoring_space_blocks(&before, &after, ignore_spaceblock),
+            );
+        }
+
         #[test]
         fn gen_diff_only_data_is_empty_for_identical_inputs(text in "[^\0]{0,64}") {
             let diff_only = gen_diff_only_data(&text, &text, false);
