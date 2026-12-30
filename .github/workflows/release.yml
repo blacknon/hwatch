@@ -62,6 +62,7 @@ jobs:
           cp -a ../debian-source-build/hwatch_*.dsc release-artifacts/debian-source/
           cp -a ../debian-source-build/hwatch_*.debian.tar.* release-artifacts/debian-source/
           cp -a ../debian-source-build/hwatch_*.orig.tar.* release-artifacts/debian-source/
+          cp -a ../debian-source-build/hwatch_*_source.buildinfo release-artifacts/debian-source/
           cp -a ../debian-source-build/hwatch_*.changes release-artifacts/debian-source/
 
       - name: Upload Debian source package artifact

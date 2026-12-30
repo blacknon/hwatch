@@ -1,9 +1,10 @@
 Name:           hwatch
 Version:        0.4.3
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Modern watch replacement with history and diff views
-URL:            https://github.com/blacknon/hwatch/
-# Output of %%{cargo_license_summary}
+URL:            https://github.com/blacknon/hwatch
+
+# Output of %%{cargo_license_summary -a}
 # (Apache-2.0 OR MIT) AND BSD-3-Clause
 # (MIT OR Apache-2.0) AND Unicode-DFS-2016
 # 0BSD OR MIT OR Apache-2.0
@@ -30,11 +31,11 @@ License:        %{shrink:
                 (Unlicense OR MIT) AND
                 (0BSD OR MIT OR Apache-2.0)
                 }
-Source0:        https://github.com/blacknon/hwatch/releases/download/%{version}/%{name}-%{version}.tar.gz
+
+Source0:        %{url}/archive/%{version}/%{name}-%{version}.tar.gz
 
 %bcond check 1
 
-BuildRequires:  bash-completion
 BuildRequires:  cargo-rpm-macros
 
 %description
@@ -44,11 +45,7 @@ differences between runs, export logs, and optionally trigger follow-up
 commands when output changes.
 
 %generate_buildrequires
-%if %{with check}
-%cargo_generate_buildrequires -a -t
-%else
 %cargo_generate_buildrequires -a
-%endif
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -56,23 +53,30 @@ commands when output changes.
 
 %build
 %cargo_build -a
-%cargo_license_summary -a
-# Keep a concrete dependency license manifest in the package, similar to helix.
-cargo2rpm --path Cargo.toml license-breakdown --all-features > LICENSE.dependencies
-test -s LICENSE.dependencies
+%{cargo_license_summary -a}
+%{cargo_license -a} > LICENSE.dependencies
 
 %install
-install -D -m 644 man/hwatch.1 -t %{buildroot}%{_mandir}/man1/
-install -D -m 644 completion/bash/%{name}-completion.bash %{buildroot}%{_datadir}/bash-completion/completions/%{name}
-install -D -m 644 completion/fish/%{name}.fish -t %{buildroot}%{_datadir}/fish/vendor_completions.d/
-install -D -m 644 completion/zsh/_%{name} -t %{buildroot}%{_datadir}/zsh/site-functions/
-install -D -m 0755 target/release/%{name} -t %{buildroot}%{_bindir}/
+install -Dpm 0644 man/hwatch.1 \
+    -t %{buildroot}%{_mandir}/man1/
+
+install -Dpm 0644 completion/bash/%{name}-completion.bash \
+    %{buildroot}%{bash_completions_dir}/%{name}
+
+install -Dpm 0644 completion/fish/%{name}.fish \
+    -t %{buildroot}%{fish_completions_dir}/
+
+install -Dpm 0644 completion/zsh/_%{name} \
+    -t %{buildroot}%{zsh_completions_dir}/
+
+install -Dpm 0755 target/release/%{name} \
+    -t %{buildroot}%{_bindir}/
 
 %check
 %if %{with check}
-# Skip TTY-sensitive tests because the Fedora build environment does not provide
-# a real interactive terminal for them.
-CARGO_HOME=.cargo RUSTC_BOOTSTRAP=1 cargo test -j%{_smp_build_ncpus} -Z avoid-dev-deps --profile rpm --no-fail-fast --all-features -- --skip test_exec_command_with_force_color_stdout_is_tty --skip test_exec_command_with_force_color_stdin_is_tty
+# Skip TTY-sensitive tests because the Fedora build environment does not
+# provide a real interactive terminal for them.
+%cargo_test -a -- -- --skip test_exec_command_with_force_color_stdout_is_tty --skip test_exec_command_with_force_color_stdin_is_tty
 %endif
 
 %files
@@ -80,13 +84,25 @@ CARGO_HOME=.cargo RUSTC_BOOTSTRAP=1 cargo test -j%{_smp_build_ncpus} -Z avoid-de
 %doc README.md
 %{_bindir}/%{name}
 %{_mandir}/man1/%{name}.1*
-%{_datadir}/bash-completion/completions/%{name}
-%{_datadir}/fish/vendor_completions.d/%{name}.fish
-%{_datadir}/zsh/site-functions/_%{name}
+%{bash_completions_dir}/%{name}
+%{fish_completions_dir}/%{name}.fish
+%{zsh_completions_dir}/_%{name}
 
 %changelog
+* Thu Dec 31 2026 blacknon <blacknon@orebibou.com> - 0.4.3-2
+- Use the upstream tag archive and restore the Fedora packaging macros.
+
 * Sun Aug 30 2026 blacknon <blacknon@orebibou.com> - 0.4.3-1
 - New upstream release.
+
+* Wed Jun 24 2026 blacknon <blacknon@orebibou.com> - 0.4.2-11
+- Use the standard GitHub-generated archive for the upstream tag.
+
+* Sun Jun 21 2026 blacknon <blacknon@orebibou.com> - 0.4.2-10
+- Address Fedora package review feedback.
+
+* Fri Jun 05 2026 blacknon <blacknon@orebibou.com> - 0.4.2-9
+- Address Fedora package review feedback.
 
 * Fri Jun 05 2026 blacknon <blacknon@orebibou.com> - 0.4.2-8
 - Install bash completion under the expected command name.
@@ -106,7 +122,7 @@ CARGO_HOME=.cargo RUSTC_BOOTSTRAP=1 cargo test -j%{_smp_build_ncpus} -Z avoid-de
 * Thu May 28 2026 blacknon <blacknon@orebibou.com> - 0.4.2-3
 - Align the package with the current Fedora Rust packaging workflow.
 - Update the License field for statically linked Rust dependencies.
-- Generate test build requirements with cargo macros and use %cargo_test.
+- Generate test build requirements with cargo macros and use %%cargo_test.
 - Remove local monkey-patching of packaged crates and dev-dependency edits.
 
 * Wed Apr 29 2026 blacknon <blacknon@orebibou.com> - 0.4.2-2

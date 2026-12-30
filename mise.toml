@@ -130,9 +130,20 @@ run = """
 """
 description = "Build and lint a temporary Debian source package from local HEAD and the current package/debian files"
 
-[tasks.debian_sign]
-depends = ["debian_source"]
+[tasks.debian_prepare_sign]
+depends = ["debian_image_build"]
 run = """
+  docker run --rm \
+    -v "$PWD":/work \
+    "${DEBIAN_PACKAGING_IMAGE:-hwatch-debian-upload}" \
+    hwatch-debian-build /work prepare-sign
+"""
+description = "Fetch and verify Debian release files for signing without accessing a private key"
+
+[tasks.debian_sign]
+depends = ["debian_prepare_sign"]
+run = """
+  set -eu
   : "${DEBSIGN_FINGERPRINT:?set DEBSIGN_FINGERPRINT to your GPG fingerprint}"
   keytmp="$(mktemp -d)"
   trap 'rm -rf "$keytmp"' EXIT
@@ -140,28 +151,31 @@ run = """
   gpg --armor --export "$DEBSIGN_FINGERPRINT" > "$keytmp/public.asc"
   gpg --armor --export-secret-keys "$DEBSIGN_FINGERPRINT" > "$keytmp/secret.asc"
 
-  docker run --rm -it \
+  docker run --rm -it --network=none \
     -v "$PWD":/work \
     -v "$keytmp/public.asc:/tmp/public.asc:ro" \
     -v "$keytmp/secret.asc:/tmp/secret.asc:ro" \
     -v "$HOME/.devscripts:/root/.devscripts:ro" \
     -e GNUPGHOME=/root/.gnupg \
+    -e DEBSIGN_FINGERPRINT \
     -w /work \
     "${DEBIAN_PACKAGING_IMAGE:-hwatch-debian-upload}" \
     bash -lc '
-      mkdir -p /root/.gnupg &&
-      chmod 700 /root/.gnupg &&
-      gpgconf --kill gpg-agent || true &&
-      gpgconf --launch gpg-agent &&
-      gpg --import /tmp/public.asc &&
-      gpg --import /tmp/secret.asc &&
-      debsign tmp/debian-source/hwatch_*_source.changes
+      set -e
+      mkdir -p /root/.gnupg
+      chmod 700 /root/.gnupg
+      gpgconf --launch gpg-agent
+      gpg --import /tmp/public.asc
+      gpg --import /tmp/secret.asc
+      hwatch-debian-build /work sign
     '
 """
-description = "Sign the Debian source package in Docker using a temporary exported key"
+description = "Verify and sign the current Debian source release"
 
 [tasks.debian_upload]
+depends = ["debian_image_build"]
 run = """
+  set -eu
   : "${DEBSIGN_FINGERPRINT:?set DEBSIGN_FINGERPRINT to your GPG fingerprint}"
   keytmp="$(mktemp -d)"
   trap 'rm -rf "$keytmp"' EXIT
@@ -182,12 +196,11 @@ run = """
   docker run "$@" \
     "${DEBIAN_PACKAGING_IMAGE:-hwatch-debian-upload}" \
     bash -lc '
-      mkdir -p /root/.gnupg &&
-      chmod 700 /root/.gnupg &&
-      gpgconf --kill gpg-agent || true &&
-      gpgconf --launch gpg-agent &&
-      gpg --import /tmp/public.asc &&
-      dput "$DPUT_TARGET" tmp/debian-source/hwatch_*_source.changes
+      set -e
+      mkdir -p /root/.gnupg
+      chmod 700 /root/.gnupg
+      gpg --import /tmp/public.asc
+      hwatch-debian-build /work upload
     '
 """
 description = "Upload the signed Debian source package with dput"
@@ -196,27 +209,33 @@ description = "Upload the signed Debian source package with dput"
 # ====================
 [tasks.fedora_source_tarball]
 run = """
+  set -eu
   version="$(sed -n 's/^Version:[[:space:]]*//p' package/fedora/hwatch.spec | head -n1)"
   if [ -z "$version" ]; then
     echo "failed to read Version from package/fedora/hwatch.spec" >&2
     exit 1
   fi
 
-  ref="HEAD"
-  if git rev-parse --verify "refs/tags/${version}" >/dev/null 2>&1; then
-    ref="refs/tags/${version}"
+  archive="hwatch-${version}.tar.gz"
+  workdir="$(mktemp -d)"
+  trap 'rm -rf "$workdir"' EXIT
+  if commit="$(git rev-parse --verify --quiet "refs/tags/${version}^{commit}")"; then
+    curl -fsSL --retry 3 -o "$workdir/$archive" "https://github.com/blacknon/hwatch/archive/$version/$archive"
+    gzip -dc "$workdir/$archive" > "$workdir/source.tar"
+    if [ "$(git get-tar-commit-id < "$workdir/source.tar")" != "$commit" ]; then
+      echo "Downloaded archive does not match tag $version" >&2
+      exit 1
+    fi
+  else
+    echo "No local tag $version. Building a development archive from HEAD."
+    git archive --format=tar.gz --prefix="hwatch-${version}/" -o "$workdir/$archive" HEAD
   fi
 
   mkdir -p out/fedora
-  git archive \
-    --format=tar.gz \
-    --prefix="hwatch-${version}/" \
-    -o "out/fedora/hwatch-${version}.tar.gz" \
-    "$ref"
-
-  echo "Created out/fedora/hwatch-${version}.tar.gz from $ref"
+  mv "$workdir/$archive" "out/fedora/$archive"
+  echo "Created out/fedora/$archive"
 """
-description = "Create the fixed Fedora source tarball from the matching git tag"
+description = "Fetch the Fedora Source0 archive for a release tag or build from HEAD for development"
 
 [tasks.fedora_image_build]
 run = """
