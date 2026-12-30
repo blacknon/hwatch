@@ -52,6 +52,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Test
+        env:
+          # Direct crossterm output to the test writer even on headless Windows runners.
+          TERM: xterm-256color
         run: cargo test --workspace --all-targets
 
   packaging-debian:
@@ -112,8 +115,6 @@ jobs:
             rustc
 
       - name: Debian package build
-        env:
-          DEB_BUILD_OPTIONS: nocheck
         run: |
           rm -rf debian
           cp -a package/debian debian
@@ -135,6 +136,15 @@ jobs:
           FEDORA_PACKAGING_RELEASE: rawhide
           FEDORA_MOCK_CHROOT: fedora-rawhide-x86_64
         run: mise run fedora_mock_test
+
+      - name: Show mock build errors
+        if: failure()
+        run: |
+          for log in out/fedora/mock-fedora-rawhide-x86_64/{root,build}.log; do
+            if [ -f "$log" ]; then
+              tail -n 150 "$log"
+            fi
+          done
 
   packaging-debian-strict:
     name: Packaging Check (Debian, Strict)
@@ -180,6 +190,7 @@ jobs:
             librust-rayon-dev \
             librust-regex-dev \
             librust-predicates-dev \
+            librust-proptest-dev \
             librust-serde+derive-dev \
             librust-serde-json-dev \
             librust-shell-words-dev \
@@ -194,8 +205,6 @@ jobs:
             rustc
 
       - name: Debian package build (strict)
-        env:
-          DEB_BUILD_OPTIONS: nocheck
         run: |
           rm -rf debian
           cp -a package/debian debian
@@ -244,7 +253,8 @@ jobs:
             || true
 
           buildreq="$(find "$PWD/rpmbuild/SRPMS" -name '*.buildreqs.nosrc.rpm' -print -quit)"
-          dnf install -y "$buildreq"
+          # compact_str includes its packaged README.md at compile time.
+          dnf --setopt=tsflags= install -y "$buildreq"
 
           rpmbuild -bb "$PWD/rpmbuild/SPECS/hwatch.spec" \
             --define "_topdir $PWD/rpmbuild" \

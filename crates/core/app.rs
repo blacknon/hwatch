@@ -696,123 +696,28 @@ mod tests {
     use proptest::prelude::*;
     use std::io::{self, Write};
     use std::sync::{Arc, RwLock};
-    use tui::{
-        backend::{Backend, ClearType, TestBackend, WindowSize},
-        buffer::Cell,
-        layout::{Position, Size},
-    };
+    use tui::{backend::CrosstermBackend, layout::Rect, TerminalOptions, Viewport};
 
     use crate::diffmode_plane::DiffModeAtPlane;
     use crate::RunInterval;
 
-    struct FlakyTestBackend {
-        inner: TestBackend,
-        fail_next_draw: bool,
+    // Inject the error at the writer so the test uses ratatui's real backend.
+    #[derive(Default)]
+    struct FlakyWriter {
+        writes: usize,
     }
 
-    impl FlakyTestBackend {
-        fn new(width: u16, height: u16) -> Self {
-            Self {
-                inner: TestBackend::new(width, height),
-                fail_next_draw: true,
-            }
-        }
-    }
-
-    impl Write for FlakyTestBackend {
+    impl Write for FlakyWriter {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
+            if self.writes == 1 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
             Ok(buf.len())
         }
 
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
-        }
-    }
-
-    impl Backend for FlakyTestBackend {
-        fn draw<'a, I>(&mut self, content: I) -> io::Result<()>
-        where
-            I: Iterator<Item = (u16, u16, &'a Cell)>,
-        {
-            if self.fail_next_draw {
-                self.fail_next_draw = false;
-                return Err(io::Error::from(io::ErrorKind::WouldBlock));
-            }
-
-            match self.inner.draw(content) {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn hide_cursor(&mut self) -> io::Result<()> {
-            match self.inner.hide_cursor() {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn show_cursor(&mut self) -> io::Result<()> {
-            match self.inner.show_cursor() {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn get_cursor_position(&mut self) -> io::Result<Position> {
-            match self.inner.get_cursor_position() {
-                Ok(position) => Ok(position),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn set_cursor_position<P: Into<Position>>(&mut self, position: P) -> io::Result<()> {
-            match self.inner.set_cursor_position(position) {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn clear(&mut self) -> io::Result<()> {
-            match self.inner.clear() {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn clear_region(&mut self, clear_type: ClearType) -> io::Result<()> {
-            match self.inner.clear_region(clear_type) {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn append_lines(&mut self, line_count: u16) -> io::Result<()> {
-            match self.inner.append_lines(line_count) {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn size(&self) -> io::Result<Size> {
-            match self.inner.size() {
-                Ok(size) => Ok(size),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn window_size(&mut self) -> io::Result<WindowSize> {
-            match self.inner.window_size() {
-                Ok(size) => Ok(size),
-                Err(err) => Err(err),
-            }
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            match self.inner.flush() {
-                Ok(()) => Ok(()),
-                Err(err) => Err(err),
-            }
         }
     }
 
@@ -838,12 +743,19 @@ mod tests {
         let (tx, rx) = unbounded();
         let interval = Arc::new(RwLock::new(RunInterval::default()));
         let mut app = App::new(tx.clone(), rx, interval, test_diff_modes(), 0);
-        let mut terminal = Terminal::new(FlakyTestBackend::new(80, 24)).unwrap();
+        let mut writer = FlakyWriter::default();
+        let backend = CrosstermBackend::new(&mut writer);
+        let options = TerminalOptions {
+            viewport: Viewport::Fixed(Rect::new(0, 0, 80, 24)),
+        };
+        let mut terminal = Terminal::with_options(backend, options).unwrap();
 
+        tx.send(AppEvent::Redraw).unwrap();
         tx.send(AppEvent::Exit).unwrap();
 
-        let result = app.run(&mut terminal);
-        assert!(result.is_ok(), "unexpected run() error: {result:?}");
+        app.run(&mut terminal).unwrap();
+        drop(terminal);
+        assert!(writer.writes > 1);
     }
 
     #[test]

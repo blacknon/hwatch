@@ -108,7 +108,7 @@ jobs:
             || true
 
           buildreq="$(find "$TOPDIR/SRPMS" -name '*.buildreqs.nosrc.rpm' -print -quit)"
-          dnf install -y "$buildreq"
+          dnf --setopt=tsflags= install -y "$buildreq"
 
           rpmbuild -bb "$SPECDIR/hwatch.spec" \
             --define "_topdir $TOPDIR" \
@@ -322,7 +322,7 @@ jobs:
             || true
 
           buildreq="$(find "$TOPDIR/SRPMS" -name '*.buildreqs.nosrc.rpm' -print -quit)"
-          dnf install -y "$buildreq"
+          dnf --setopt=tsflags= install -y "$buildreq"
 
           rpmbuild -bb "$SPECDIR/hwatch.spec" \
             --define "_topdir $TOPDIR" \

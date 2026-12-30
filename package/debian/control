@@ -12,7 +12,7 @@ Build-Depends:
  python3,
  librust-nu-ansi-term-dev,
  librust-assert-cmd-dev,
- librust-chardetng-dev,
+ librust-chardetng-dev (>= 1),
  librust-chrono-dev,
  librust-clap+cargo-dev,
  librust-clap+derive-dev,

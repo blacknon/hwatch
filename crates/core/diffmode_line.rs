@@ -5,7 +5,7 @@
 #[warn(unused)]
 use tui::{
     prelude::Line,
-    style::{Style, Stylize},
+    style::{Modifier, Style},
     text::Span,
 };
 
@@ -14,7 +14,7 @@ use hwatch_diffmode::{
     render_diff_rows_as_batch, render_diff_rows_as_watch, text_eq_ignoring_space_blocks, DiffMode,
     DiffModeExt, DiffModeOptions, DiffRow, DifferenceType,
 };
-use similar::{ChangeTag, InlineChange, TextDiff};
+use similar::{ChangeTag, DiffableStr, InlineChange, TextDiff};
 use std::cmp;
 
 pub struct DiffModeAtLineDiff {
@@ -94,22 +94,17 @@ fn gen_line_diff_rows<'a>(
     is_word_highlight: bool,
     options: &DiffModeOptions,
 ) -> (usize, Vec<DiffRow<'a>>) {
-    let text_dest = dest.to_string();
-    let text_dest_bytes = text_dest.as_bytes().to_vec();
-
-    // tab expand src
-    let text_src = src.to_string();
-    let text_src_bytes = text_src.as_bytes().to_vec();
-
-    // Create diff data
-    let diff_set = TextDiff::from_lines(&text_src_bytes, &text_dest_bytes);
-
-    // src and dest text's line count.
-    let src_len = diff_set.old_slices().len();
-    let dest_len = diff_set.new_slices().len();
+    // Keep the tokenized lines for whitespace comparisons on both similar 2 and 3.
+    let src_lines = src.as_bytes().tokenize_lines();
+    let dest_lines = dest.as_bytes().tokenize_lines();
+    let diff_set = TextDiff::configure()
+        .newline_terminated(true)
+        .diff_slices(&src_lines, &dest_lines);
 
     // get line_number width
-    let header_width = cmp::max(src_len, dest_len).to_string().chars().count();
+    let header_width = cmp::max(src_lines.len(), dest_lines.len())
+        .to_string()
+        .len();
 
     // create result
     let mut rows = vec![];
@@ -118,8 +113,8 @@ fn gen_line_diff_rows<'a>(
             && op.old_range().len() == op.new_range().len()
             && !op.old_range().is_empty()
         {
-            let old_slices = &diff_set.old_slices()[op.old_range()];
-            let new_slices = &diff_set.new_slices()[op.new_range()];
+            let old_slices = &src_lines[op.old_range()];
+            let new_slices = &dest_lines[op.new_range()];
 
             for (index, (old, new)) in old_slices.iter().zip(new_slices.iter()).enumerate() {
                 let old_line = String::from_utf8_lossy(old);
@@ -300,7 +295,7 @@ fn build_word_highlight_row<'a>(
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM),
             Style::default()
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_REM)
-                .reversed()
+                .add_modifier(Modifier::REVERSED)
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
             nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
             nu_ansi_term::Style::new()
@@ -313,7 +308,7 @@ fn build_word_highlight_row<'a>(
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD),
             Style::default()
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD)
-                .reversed()
+                .add_modifier(Modifier::REVERSED)
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
             nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),
             nu_ansi_term::Style::new()
@@ -443,7 +438,7 @@ fn gen_line_diff_row<'a>(
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_REM),
             Style::default()
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_REM)
-                .reversed()
+                .add_modifier(Modifier::REVERSED)
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_REM),
             nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_REM),
@@ -459,7 +454,7 @@ fn gen_line_diff_row<'a>(
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD),
             Style::default()
                 .fg(hwatch_diffmode::COLOR_WATCH_LINE_ADD)
-                .reversed()
+                .add_modifier(Modifier::REVERSED)
                 .bg(hwatch_diffmode::COLOR_WATCH_LINE_REVERSE_FG),
             Style::default().fg(hwatch_diffmode::COLOR_WATCH_LINE_NUMBER_ADD),
             nu_ansi_term::Style::new().fg(hwatch_diffmode::COLOR_BATCH_LINE_ADD),

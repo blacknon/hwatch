@@ -5,7 +5,7 @@
 use tui::{
     layout::Rect,
     prelude::Line,
-    style::{Color, Style, Stylize},
+    style::{Color, Modifier, Style},
     widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
@@ -59,13 +59,17 @@ impl<'a> PopupWindow<'a> {
 
         // ---- 4) 描画 ----
         let block = Paragraph::new(self.text.clone())
-            .style(Style::default().bold())
+            .style(Style::default().add_modifier(Modifier::BOLD))
             .block(
                 Block::default()
                     .title(title_str)
                     .borders(Borders::ALL)
                     .border_type(BorderType::Double)
-                    .border_style(Style::default().bold().fg(Color::Cyan)),
+                    .border_style(
+                        Style::default()
+                            .add_modifier(Modifier::BOLD)
+                            .fg(Color::Cyan),
+                    ),
             )
             // wrap=false 前提の計測なので trim=false のまま
             .wrap(Wrap { trim: false });
